@@ -525,7 +525,8 @@ function ProcessStep({ num, title, desc }: { num: string; title: string; desc: s
       </div>
       <div className="flex-1">
         <h3 className="text-base font-bold mb-1.5">{title}</h3>
-        <p className="faq-answer text-sm leading-relaxed" style={{ color: "rgba(10,25,47,0.65)" }}>
+        {/* not `.faq-answer`: that class is a speakable selector reserved for real FAQ answers */}
+        <p className="text-sm leading-relaxed" style={{ color: "rgba(10,25,47,0.65)" }}>
           {desc}
         </p>
       </div>

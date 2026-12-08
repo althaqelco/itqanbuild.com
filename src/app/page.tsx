@@ -9,25 +9,25 @@ import { Badge, WhyUsCard, ProjectCard, EEATItem, FAQ } from "@/components/HomeC
 import { SITE, SERVICES_LIST, DISTRICTS_LIST, WHATSAPP_URL, LAST_CONTENT_UPDATE } from "@/lib/constants";
 import { SPEAKABLE } from "@/lib/schema";
 import { getPublishedPosts } from "@/lib/blog-data";
+import { TESTIMONIALS, calculateReviewStats } from "@/lib/testimonials";
+import StatsCounter from "@/components/StatsCounter";
+import TestimonialsSlider from "@/components/TestimonialsSlider";
+import CompanyFactsBox from "@/components/CompanyFactsBox";
 
-// ─── Dynamic Imports — below-the-fold client components ───
-// Skeleton heights reserve space close to the real component to minimise hydration CLS
+// ─── Client components ───
+// StatsCounter + TestimonialsSlider are imported STATICALLY on purpose: they carry
+// facts and reviews that the JSON-LD declares. next/dynamic streams a component
+// through Suspense, which puts its HTML in a `<div hidden>` after </footer> —
+// out of reading order and dropped by readability-style extractors (AI crawlers
+// do not run JS). Only the calculator (pure UI, no citable content) stays lazy.
 const CostCalculator = dynamic(
   () => import("@/components/CostCalculator"),
   { loading: () => <div className="skeleton rounded-3xl" style={{ minHeight: 560 }} /> }
 );
-const TestimonialsSlider = dynamic(
-  () => import("@/components/TestimonialsSlider"),
-  { loading: () => <div className="skeleton rounded-2xl" style={{ minHeight: 340 }} /> }
-);
-const StatsCounter = dynamic(
-  () => import("@/components/StatsCounter"),
-  { loading: () => <div className="skeleton rounded-2xl" style={{ minHeight: 190 }} /> }
-);
 
 export const revalidate = 3600;
 
-// ─── Homepage FAQs Data (for schema) ───
+// ─── Homepage FAQs — one array feeds BOTH the visible accordion and FAQPage JSON-LD ───
 const HOME_FAQS = [
   { q: "كم تكلفة مقاول ترميم في جدة؟", a: "تتراوح تكلفة الترميم في جدة بين ١٥٠ ريال/م² للأعمال البسيطة (دهان ولياسة) و١,٠٠٠+ ريال/م² للترميم الشامل الفاخر. المعاينة المجانية تحدد التكلفة الدقيقة." },
   { q: "كم تكلفة بناء فيلا في جدة بالمتر؟", a: "تبدأ من ١,٠٠٠ ريال/م² للبناء الاقتصادي (شغل عظم بالمواد) وتصل إلى ٣,٠٠٠+ ريال/م² لتسليم مفتاح VIP بتشطيب فاخر." },
@@ -71,6 +71,10 @@ function homePageSchema() {
 
 export default function HomePage() {
   const featuredPosts = getPublishedPosts().filter((p) => p.tier === "pillar").slice(0, 3);
+  // Same numbers the Organization aggregateRating is computed from — never hardcode.
+  const reviewStats = calculateReviewStats();
+  const ratingAr = reviewStats.averageRating.toLocaleString("ar-SA", { minimumFractionDigits: 1 });
+  const reviewCountAr = reviewStats.totalReviews.toLocaleString("ar-SA");
   return (
     <>
       <Header />
@@ -106,7 +110,7 @@ export default function HomePage() {
             <div className="max-w-3xl">
               {/* Trust Badges */}
               <div className="flex flex-wrap gap-3 mb-8">
-                <Badge icon={<Star className="w-3.5 h-3.5" />} text="٤.٩ تقييم Google" />
+                <Badge icon={<Star className="w-3.5 h-3.5" />} text={`${ratingAr} من ٥ — تقييم عملائنا`} />
                 <Badge icon={<Shield className="w-3.5 h-3.5" />} text="مرخص ومعتمد" />
                 <Badge icon={<Award className="w-3.5 h-3.5" />} text={`${SITE.projectsCompleted}+ مشروع`} />
               </div>
@@ -151,6 +155,13 @@ export default function HomePage() {
                 style={{ background: "var(--color-gold)" }}
               />
             </div>
+          </div>
+        </section>
+
+        {/* ═══ COMPANY FACTS — who/where/what in one extractable block ═══ */}
+        <section className="bg-section-alt" style={{ paddingInline: "max(1rem, 4vw)", paddingBlockStart: "3rem" }}>
+          <div className="container-wide max-w-4xl">
+            <CompanyFactsBox className="my-0" />
           </div>
         </section>
 
@@ -385,7 +396,7 @@ export default function HomePage() {
                   فريق متخصص — خبرة حقيقية في أحياء جدة
                 </h2>
                 <p className="mb-6" style={{ color: "rgba(10,25,47,0.7)" }}>
-                  بقيادة المهندس أحمد الحربي — مدير المشاريع ورئيس القسم الفني بخبرة تتجاوز
+                  بقيادة المهندس أحمد الحربي — مدير المشاريع ورئيس القسم الفني بخبرة تتجاوز{" "}
                   {SITE.yearsExperience} عاماً في السوق السعودي. فريقنا يفهم خصائص تربة كل حي
                   في جدة ويعرف الفرق بين أساسات أبحر الساحلية وأساسات الروضة الجبلية.
                 </p>
@@ -452,9 +463,9 @@ export default function HomePage() {
                 },
                 {
                   icon: <Star className="w-6 h-6" />,
-                  value: 10,
-                  suffix: "+",
-                  label: "تقييم إيجابي",
+                  value: TESTIMONIALS.length,
+                  suffix: "",
+                  label: "رأي عميل منشور",
                 },
               ]}
             />
@@ -470,7 +481,7 @@ export default function HomePage() {
                 ماذا يقول عملاؤنا
               </h2>
               <p className="text-sm" style={{ color: "rgba(10,25,47,0.6)" }}>
-                ١٠ آراء من عملاء حقيقيين في أحياء جدة المختلفة
+                {reviewCountAr} آراء من عملائنا في أحياء جدة — بمتوسط {ratingAr} من ٥
               </p>
             </div>
             <TestimonialsSlider />
@@ -482,15 +493,12 @@ export default function HomePage() {
           <div className="container-wide max-w-3xl">
             <div className="text-center mb-8">
               <span className="gold-accent mx-auto" />
-              <h2 className="text-2xl font-extrabold mb-3">أسئلة شائعة</h2>
+              <h2 className="text-2xl font-extrabold mb-3">أسئلة شائعة عن المقاولات في جدة</h2>
             </div>
             <div className="space-y-3">
-              <FAQ q="كم تكلفة مقاول ترميم في جدة؟" a="تتراوح تكلفة الترميم في جدة بين ١٥٠ ريال/م² للأعمال البسيطة (دهان ولياسة) و١,٠٠٠+ ريال/م² للترميم الشامل الفاخر. المعاينة المجانية تحدد التكلفة الدقيقة." />
-              <FAQ q="كم تكلفة بناء فيلا في جدة بالمتر؟" a="تبدأ من ١,٠٠٠ ريال/م² للبناء الاقتصادي (شغل عظم بالمواد) وتصل إلى ٣,٠٠٠+ ريال/م² لتسليم مفتاح VIP بتشطيب فاخر." />
-              <FAQ q="ما الفرق بين شغل العظم بالمواد وتسليم المفتاح؟" a="شغل العظم يشمل الهيكل الإنشائي فقط (حفر، أساسات، أعمدة، سقف). تسليم المفتاح يشمل كل شيء من الأساسات حتى الدهان والسيراميك والكهرباء والسباكة — جاهز للسكن." />
-              <FAQ q="كيف أتحقق من ترخيص المقاول في جدة؟" a="يمكنك التحقق من ترخيص أي مقاول عبر منصة بلدي (balady.gov.sa) برقم السجل التجاري، أو عبر منصة مقاول التابعة لهيئة المقاولين السعودية." />
-              <FAQ q="هل يحتاج الملحق رخصة بناء في جدة؟" a="نعم، أي ملحق أو توسعة يحتاج رخصة بناء من أمانة جدة عبر نظام ابني. نساعدك في استخراج الكروكي التنظيمي وجميع التصاريح اللازمة." />
-              <FAQ q="ما هو سعر متر الشبوك في جدة؟" a="يبدأ من ٢٥ ريال/م.ط للشبك المجدول العادي ويصل إلى ٥٠٠ ريال/م.ط للشبك الأمني المقوى. السعر يعتمد على النوع والارتفاع والمنطقة." />
+              {HOME_FAQS.map((f) => (
+                <FAQ key={f.q} q={f.q} a={f.a} />
+              ))}
             </div>
           </div>
         </section>

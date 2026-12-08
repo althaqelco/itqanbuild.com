@@ -46,6 +46,19 @@ export const SITE = {
   },
 } as const;
 
+// ─── Content author / technical reviewer — single source for the visible byline,
+// the Person JSON-LD (#engineer) and article metadata. Keep them identical: answer
+// engines cross-check the byline against the schema author.
+export const AUTHOR = {
+  name: "المهندس أحمد الحربي",
+  shortName: "م. أحمد الحربي",
+  givenName: "أحمد",
+  familyName: "الحربي",
+  jobTitle: "مدير المشاريع ورئيس القسم الفني",
+  image: "/images/engineer-profile-photo.avif",
+  profilePath: "/about",
+} as const;
+
 export type ServiceKey =
   | "tarmeem"
   | "shboak"
@@ -245,6 +258,20 @@ export const SERVICE_TYPE_AR: Record<ServiceKey, string> = {
   tashteebat: "تشطيبات",
 };
 
+// ─── Definite noun per service — for natural, entity-rich Arabic headings ───
+// e.g. "كم تكلفة الترميم في جدة؟" / "كيف ننفّذ أعمال الهناجر؟"
+export const SERVICE_NOUN_AR: Record<ServiceKey, string> = {
+  tarmeem: "الترميم",
+  shboak: "الشبوك والأسوار",
+  asphalt: "الأسفلت",
+  binaa: "البناء",
+  molahaq: "الملاحق",
+  general: "المقاولات العامة",
+  hadm: "الهدم",
+  hanager: "الهناجر",
+  tashteebat: "التشطيبات",
+};
+
 // ─── Machine-readable price ranges (SAR) for Offer schema; null = quote-based ───
 export const SERVICE_PRICE_RANGE: Record<ServiceKey, { low: number; high: number } | null> = {
   tarmeem: { low: 150, high: 1000 },
@@ -265,8 +292,11 @@ export const toOgImage = (src: string): string => src.replace(/\.avif$/, "-og.jp
 // Default OG image for pages without a dedicated hero (1200×630 JPG)
 export const DEFAULT_OG_IMAGE = "/images/hero-contractor-jeddah-og.jpg";
 
-// Last meaningful content update — stable sitemap lastmod (avoids churning every deploy)
-export const LAST_CONTENT_UPDATE = "2026-08-07";
+// Last meaningful content update — stable sitemap lastmod (avoids churning every deploy).
+// Feeds WebPage.dateModified + sitemap lastmod for static/service/district pages.
+// Bump ONLY when those pages' visible content really changes (answer engines weigh
+// freshness, and a date that moves without a content change teaches them to ignore it).
+export const LAST_CONTENT_UPDATE = "2026-12-08";
 
 export interface DistrictData {
   key: string;

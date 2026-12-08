@@ -6,8 +6,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import BlogCategoryFilter from "@/components/BlogCategoryFilter";
-import { SITE, WHATSAPP_URL, DEFAULT_OG_IMAGE, LAST_CONTENT_UPDATE } from "@/lib/constants";
-import { SPEAKABLE } from "@/lib/schema";
+import { SITE, WHATSAPP_URL, DEFAULT_OG_IMAGE, LAST_CONTENT_UPDATE, toOgImage } from "@/lib/constants";
 import { getPublishedPosts, type BlogPost } from "@/lib/blog-data";
 
 export const revalidate = 3600;
@@ -43,15 +42,24 @@ function blogSchema(BLOG_POSTS: BlogPost[]) {
         publisher: { "@id": `${SITE.url}/#organization` },
         isPartOf: { "@id": `${SITE.url}/#website` },
         inLanguage: "ar",
-        dateModified: LAST_CONTENT_UPDATE,
-        speakable: SPEAKABLE,
+        // Freshness = the newest publish/update date among the posts, not a global constant.
+        dateModified: BLOG_POSTS.reduce(
+          (latest, p) => ((p.dateModified ?? p.date) > latest ? (p.dateModified ?? p.date) : latest),
+          LAST_CONTENT_UPDATE
+        ),
+        // Only selectors that exist on this page (no .ai-tldr / .faq-answer here).
+        speakable: { "@type": "SpeakableSpecification", cssSelector: ["h1"] },
         blogPost: BLOG_POSTS.slice(0, 10).map((p) => ({
           "@type": "BlogPosting",
+          "@id": `${SITE.url}/blog/${p.slug}/#article`,
           headline: p.h1,
           description: p.description,
           datePublished: p.date,
-          author: { "@id": `${SITE.url}/#organization` },
-          image: `${SITE.url}${p.image}`,
+          dateModified: p.dateModified ?? p.date,
+          // Same author entity the article page declares (and shows in its byline).
+          author: { "@id": `${SITE.url}/#engineer` },
+          publisher: { "@id": `${SITE.url}/#organization` },
+          image: `${SITE.url}${toOgImage(p.image)}`,
           url: `${SITE.url}/blog/${p.slug}`,
         })),
       },

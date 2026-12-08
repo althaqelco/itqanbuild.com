@@ -6,6 +6,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import AITLDRBox from "@/components/AITLDRBox";
+import PriceTableCard from "@/components/PriceTableCard";
 
 const CostCalculator = dynamic(
   () => import("@/components/CostCalculator"),
@@ -16,8 +17,11 @@ import {
   SERVICES,
   DISTRICTS_LIST,
   WHATSAPP_URL,
+  SERVICE_NOUN_AR,
+  SERVICE_PRICE_RANGE,
   type ServiceKey,
 } from "@/lib/constants";
+import { PRICE_TABLE_BY_SERVICE } from "@/lib/pricing";
 import { generateServiceGraph } from "@/lib/schema";
 import { SERVICE_CONTENT } from "@/lib/service-content";
 import { getPublishedPosts, BLOG_POST_SERVICE } from "@/lib/blog-data";
@@ -29,6 +33,32 @@ export default function ServicePageView({ slug }: { slug: string }) {
   if (!content) notFound();
 
   const schema = generateServiceGraph(svc, content.faqs, content.process);
+
+  // Headings name the entity ("الترميم") and the place ("جدة") instead of the generic
+  // "ماذا نقدم؟" — a heading lifted out of context must still say what it is about.
+  const noun = SERVICE_NOUN_AR[svc.key];
+  const shortName = svc.h1.split("—")[0].trim();
+
+  // One self-contained sentence for answer engines — built only from the TL;DR facts.
+  const answer =
+    `تنفّذ ${SITE.name} أعمال ${noun} في جدة، وتشمل: ${svc.tldr.scope}. ` +
+    `التكلفة التقريبية: ${svc.tldr.priceRange}. مدة التنفيذ: ${svc.tldr.duration}. الضمان: ${svc.tldr.warranty}.`;
+
+  // Price table for THIS service (same data as /prices). The TL;DR range covers the
+  // common tiers; any tier above it is named explicitly so the two never contradict.
+  const priceTable = PRICE_TABLE_BY_SERVICE[svc.key];
+  const priceRange = SERVICE_PRICE_RANGE[svc.key];
+  const aboveRange =
+    priceTable && priceRange ? priceTable.rows.filter((r) => r.max > priceRange.high) : [];
+  const priceLead = priceTable
+    ? `التكلفة التقريبية لأعمال ${noun} في جدة: ${svc.tldr.priceRange}` +
+      (aboveRange.length > 0
+        ? `، وتصل إلى ${Math.max(...aboveRange.map((r) => r.max)).toLocaleString("ar-SA")} ${priceTable.unit} في بند ${aboveRange
+            .map((r) => `«${r.label.replace(/\s*\(.*\)\s*$/, "")}»`)
+            .join(" و")}`
+        : "") +
+      `. الجدول التالي يفصّل السعر ومدة التنفيذ لكل مستوى، والسعر النهائي يُحدَّد في عرض مكتوب بعد معاينة مجانية.`
+    : null;
   const related = content.relatedKeys.map((k) => SERVICES[k]).filter(Boolean);
   // Topically-matched articles → links from the money page into the content cluster.
   // Backfill with pillar guides so every service shows a full 3-card cluster (lifts
@@ -73,6 +103,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
           />
           <div className="relative z-10 container-wide px-4 md:px-6">
             <nav
+              aria-label="مسار التنقل"
               className="flex items-center gap-2 text-xs mb-6"
               style={{ color: "rgba(248,246,240,0.5)" }}
             >
@@ -85,7 +116,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
               </Link>
               <span>/</span>
               <span style={{ color: "var(--color-gold)" }}>
-                {svc.h1.split("—")[0].trim()}
+                {shortName}
               </span>
             </nav>
             <div className="max-w-2xl">
@@ -122,7 +153,8 @@ export default function ServicePageView({ slug }: { slug: string }) {
         {/* TL;DR */}
         <section className="container-wide px-4 md:px-6 -mt-8 relative z-20">
           <AITLDRBox
-            title={svc.h1.split("—")[0].trim()}
+            title={shortName}
+            answer={answer}
             scope={svc.tldr.scope}
             priceRange={svc.tldr.priceRange}
             duration={svc.tldr.duration}
@@ -136,7 +168,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
               <div>
                 <span className="gold-accent" />
-                <h2 className="text-xl md:text-2xl font-extrabold mb-4">ماذا نقدم؟</h2>
+                <h2 className="text-xl md:text-2xl font-extrabold mb-4">ماذا تشمل أعمال {noun} لدينا في جدة؟</h2>
                 <div className="space-y-4">
                   {content.scopes.map((s, i) => (
                     <div key={i} className="flex items-start gap-3">
@@ -158,7 +190,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
                 <div className="relative h-80 lg:h-[400px] rounded-2xl overflow-hidden">
                   <Image
                     src={content.projectImage}
-                    alt={`مشروع ${svc.h1.split("—")[0].trim()} منجز`}
+                    alt={`مشروع ${shortName} منجز`}
                     fill
                     className="object-cover"
                     sizes="(max-width:1024px) 100vw, 50vw"
@@ -169,12 +201,31 @@ export default function ServicePageView({ slug }: { slug: string }) {
           </div>
         </section>
 
+        {/* PRICES — the table that answers "كم تكلفة … في جدة؟" on the page that owns it */}
+        {priceTable && priceLead && (
+          <section id="prices" className="section-padding scroll-mt-24" style={{ paddingBlockStart: 0 }}>
+            <div className="container-wide max-w-4xl">
+              <span className="gold-accent" />
+              <h2 className="text-xl md:text-2xl font-extrabold mb-4">كم تكلفة {noun} في جدة؟</h2>
+              <p className="text-sm leading-relaxed" style={{ color: "rgba(10,25,47,0.75)", marginBottom: "1.5rem" }}>
+                {priceLead}
+              </p>
+              <PriceTableCard table={priceTable} />
+              <p className="text-xs" style={{ color: "rgba(10,25,47,0.6)", marginTop: "1rem" }}>
+                <Link href="/prices" className="font-bold" style={{ color: "var(--color-gold-text)" }}>
+                  جدول أسعار جميع خدمات المقاولات في جدة وتعديلات الأحياء ←
+                </Link>
+              </p>
+            </div>
+          </section>
+        )}
+
         {/* DETAILED CONTENT — Deep Technical (NLP/Semantic) */}
         {content.detailedContent && content.detailedContent.length > 0 && (
           <section className="section-padding bg-section-alt">
             <div className="container-wide max-w-4xl">
               <span className="gold-accent" />
-              <h2 className="text-xl md:text-2xl font-extrabold mb-6">معلومات تفصيلية عن {svc.h1.split("—")[0].trim()}</h2>
+              <h2 className="text-xl md:text-2xl font-extrabold mb-6">تفاصيل فنية عن أعمال {noun} في جدة</h2>
               <div className="space-y-4">
                 {content.detailedContent.map((para, i) => (
                   <p key={i} className="text-sm leading-relaxed" style={{ color: "rgba(10,25,47,0.75)" }}>
@@ -192,22 +243,23 @@ export default function ServicePageView({ slug }: { slug: string }) {
             <div className="container-wide max-w-4xl">
               <div className="text-center mb-10">
                 <span className="gold-accent mx-auto" />
-                <h2 className="text-2xl font-extrabold mb-3">مراحل التنفيذ</h2>
+                <h2 className="text-2xl font-extrabold mb-3">كيف ننفّذ أعمال {noun}؟ المراحل خطوة بخطوة</h2>
                 <p className="text-sm" style={{ color: "rgba(10,25,47,0.6)" }}>خطوات منهجية مدروسة — من المعاينة حتى التسليم</p>
               </div>
-              <div className="space-y-4">
+              {/* <ol> + id="step-N": the HowTo JSON-LD points each step at these anchors */}
+              <ol className="space-y-4 list-none p-0 m-0">
                 {content.process.map((p, i) => (
-                  <div key={i} className="glass-card p-5 flex items-start gap-4">
-                    <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-sm font-bold" style={{ background: "rgba(212,175,55,0.1)", color: "var(--color-gold)" }}>
+                  <li key={i} id={`step-${i + 1}`} className="glass-card p-5 flex items-start gap-4 scroll-mt-24">
+                    <span aria-hidden="true" className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-sm font-bold" style={{ background: "rgba(212,175,55,0.1)", color: "var(--color-gold)" }}>
                       {i + 1}
                     </span>
                     <div>
                       <h3 className="text-sm font-bold mb-1">{p.step}</h3>
                       <p className="text-sm" style={{ color: "rgba(10,25,47,0.65)" }}>{p.desc}</p>
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ol>
             </div>
           </section>
         )}
@@ -218,7 +270,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
             <div className="container-wide max-w-4xl">
               <div className="mb-8">
                 <span className="gold-accent" />
-                <h2 className="text-xl md:text-2xl font-extrabold">السلامة والمعايير الفنية</h2>
+                <h2 className="text-xl md:text-2xl font-extrabold">السلامة والمعايير الفنية في أعمال {noun}</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {content.safetyNotes && content.safetyNotes.length > 0 && (
@@ -267,7 +319,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
           <div className="container-wide max-w-3xl">
             <div className="text-center mb-8">
               <span className="gold-accent mx-auto" />
-              <h2 className="text-2xl font-extrabold mb-3">احسب التكلفة</h2>
+              <h2 className="text-2xl font-extrabold mb-3">احسب تكلفة {noun} التقريبية</h2>
             </div>
             <CostCalculator />
           </div>
@@ -279,7 +331,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
             <div className="container-wide max-w-3xl">
               <div className="text-center mb-8">
                 <span className="gold-accent mx-auto" />
-                <h2 className="text-2xl font-extrabold mb-3">أسئلة شائعة</h2>
+                <h2 className="text-2xl font-extrabold mb-3">أسئلة شائعة عن {noun} في جدة</h2>
               </div>
               <div className="space-y-3">
                 {content.faqs.map((faq, i) => (
@@ -354,7 +406,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
             <div className="text-center mb-8">
               <span className="gold-accent mx-auto" />
               <h2 className="text-xl font-extrabold mb-3">
-                {svc.h1.split("—")[0].trim()} في أحياء جدة
+                {shortName} في أحياء جدة
               </h2>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
@@ -383,7 +435,7 @@ export default function ServicePageView({ slug }: { slug: string }) {
               <div className="text-center mb-8">
                 <span className="gold-accent mx-auto" />
                 <h2 className="text-xl font-extrabold mb-3">
-                  مقالات ودلائل مفيدة عن {svc.h1.split("—")[0].trim()}
+                  مقالات ودلائل مفيدة عن {shortName}
                 </h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">

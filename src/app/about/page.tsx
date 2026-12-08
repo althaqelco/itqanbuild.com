@@ -22,6 +22,7 @@ import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import { StatCard, SpecialtyTag, CredentialCard, ValueCard } from "@/components/AboutCards";
 import { SITE, WHATSAPP_URL, SERVICES_LIST, DISTRICTS_LIST, toOgImage, LAST_CONTENT_UPDATE } from "@/lib/constants";
 import { SPEAKABLE } from "@/lib/schema";
+import CompanyFactsBox from "@/components/CompanyFactsBox";
 
 export const revalidate = 3600;
 
@@ -205,6 +206,13 @@ export default function AboutPage() {
               الخبرة الميدانية الفعلية، {SITE.projectsCompleted}+ مشروع منجز، فريق هندسي متخصص
               يفهم كل حي في جدة من الداخل.
             </p>
+          </div>
+        </section>
+
+        {/* COMPANY FACTS — `.ai-tldr` (declared speakable selector) */}
+        <section style={{ paddingInline: "max(1rem, 4vw)", paddingBlockEnd: "3rem" }}>
+          <div className="container-wide max-w-4xl">
+            <CompanyFactsBox heading={`من هي ${SITE.name}؟ الخلاصة`} className="my-0" />
           </div>
         </section>
 

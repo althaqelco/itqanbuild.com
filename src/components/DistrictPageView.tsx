@@ -6,6 +6,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import AITLDRBox from "@/components/AITLDRBox";
+import { COMPANY_SERVICES_AR } from "@/components/CompanyFactsBox";
 
 const CostCalculator = dynamic(
   () => import("@/components/CostCalculator"),
@@ -39,6 +40,11 @@ export default function DistrictPageView({ slug }: { slug: string }) {
     image: dist.image,
     faqs: content.faqs,
   });
+
+  // Self-contained answer sentence for answer engines — district facts only (constants.ts).
+  const answer =
+    `تعمل ${SITE.name} في ${dist.name} بجدة في جميع خدمات المقاولات: ${COMPANY_SERVICES_AR}، ` +
+    `ولها في المنطقة ${dist.projectsCount.toLocaleString("ar-SA")}+ مشروعاً منجزاً. طبيعة التربة: ${dist.soilNote}`;
 
   const guides = getPublishedPosts().filter((p) => p.tier === "pillar").slice(0, 3);
 
@@ -139,9 +145,11 @@ export default function DistrictPageView({ slug }: { slug: string }) {
           <AITLDRBox
             title={`مقاول ${dist.name}`}
             scope={`جميع خدمات المقاولات في ${dist.name}`}
+            answer={answer}
+            priceLabel="تعديل السعر في هذا الحي"
             priceRange={content.priceAdjustment}
-            duration="حسب المشروع"
-            warranty="ضمان مكتوب ١٠ سنوات هيكلي + ٥ سنوات على الأعمال"
+            duration="حسب نوع المشروع وحجمه"
+            warranty="ضمان مكتوب حسب نوع العمل — يصل إلى ١٠ سنوات على الهيكل الإنشائي"
           />
         </section>
 
@@ -292,7 +300,7 @@ export default function DistrictPageView({ slug }: { slug: string }) {
           <div className="container-wide max-w-3xl">
             <div className="text-center mb-8">
               <span className="gold-accent mx-auto" />
-              <h2 className="text-2xl font-extrabold mb-3">احسب تكلفة مشروعك</h2>
+              <h2 className="text-2xl font-extrabold mb-3">احسب تكلفة مشروعك في {dist.name}</h2>
               <p className="text-sm" style={{ color: "rgba(10,25,47,0.6)" }}>
                 اختر «{dist.name}» في الحاسبة لتطبيق تعديلات السعر تلقائياً
               </p>

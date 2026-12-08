@@ -27,6 +27,15 @@ const nextConfig: NextConfig = {
     qualities: [60, 75], // 60 for heavy LCP heroes, 75 default
   },
 
+  // Markdown twins: /blog/<slug>.md → the static route handler that renders the
+  // article as clean markdown for AI agents (see src/app/blog-md/[slug]/route.ts).
+  // App Router can't express a ".md" suffix on a dynamic segment, hence the rewrite.
+  async rewrites() {
+    return [
+      { source: "/blog/:slug([a-z0-9-]+)\\.md", destination: "/blog-md/:slug" },
+    ];
+  },
+
   async headers() {
     // CSP shipped Report-Only first so it can NEVER break Partytown/GA/Maps in prod.
     // Review violation reports in the browser console / a report endpoint, then promote

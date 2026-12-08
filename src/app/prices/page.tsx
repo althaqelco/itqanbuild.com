@@ -11,8 +11,10 @@ const CostCalculator = dynamic(
   { loading: () => <div className="skeleton h-96 rounded-3xl" /> }
 );
 
-import { SITE, SERVICES_LIST, WHATSAPP_URL, DEFAULT_OG_IMAGE, LAST_CONTENT_UPDATE } from "@/lib/constants";
+import { SITE, SERVICES_LIST, WHATSAPP_URL, DEFAULT_OG_IMAGE, LAST_CONTENT_UPDATE, SERVICE_NOUN_AR } from "@/lib/constants";
 import { SPEAKABLE } from "@/lib/schema";
+import { PRICE_TABLES } from "@/lib/pricing";
+import PriceTableCard from "@/components/PriceTableCard";
 
 export const revalidate = 86400;
 
@@ -28,103 +30,6 @@ export const metadata: Metadata = {
     images: [{ url: DEFAULT_OG_IMAGE, width: 1200, height: 630, type: "image/jpeg" }],
   },
 };
-
-// ─── Detailed Price Tables (per service) ───
-const PRICE_TABLES = [
-  {
-    serviceKey: "tarmeem",
-    title: "أسعار الترميم في جدة",
-    unit: "ريال/م²",
-    rows: [
-      { label: "ترميم بسيط (دهان + سيراميك جزئي)", min: 150, max: 300, duration: "١–٢ أسبوع" },
-      { label: "ترميم متوسط (دهان + سيراميك + كهرباء)", min: 300, max: 600, duration: "٢–٤ أسابيع" },
-      { label: "ترميم شامل (هيكلي + داخلي + خارجي)", min: 600, max: 1000, duration: "١–٣ أشهر" },
-      { label: "ترميم فاخر (تشطيب فندقي)", min: 1000, max: 1800, duration: "٢–٤ أشهر" },
-    ],
-    note: "الأسعار تشمل المواد والعمالة. المباني القديمة في حي الروضة والسلامة تحتاج حقن إيبوكسي للبلاطات (+10-15% على التكلفة).",
-  },
-  {
-    serviceKey: "binaa",
-    title: "أسعار البناء في جدة",
-    unit: "ريال/م²",
-    rows: [
-      { label: "عظم بالمواد (هيكل إنشائي فقط)", min: 1000, max: 1400, duration: "٤–٦ أشهر" },
-      { label: "بناء متوسط (تشطيب أساسي)", min: 1400, max: 2000, duration: "٦–١٠ أشهر" },
-      { label: "بناء فاخر (تشطيب كامل)", min: 2000, max: 3000, duration: "٨–١٢ شهراً" },
-      { label: "تسليم مفتاح VIP", min: 3000, max: 5000, duration: "١٠–١٨ شهراً" },
-    ],
-    note: "في شمال جدة وأبحر: +5-7% لاستخدام خرسانة مقاومة للكبريتات (نوع V) والعزل الأسمنتي المزدوج بسبب الملوحة العالية.",
-  },
-  {
-    serviceKey: "shboak",
-    title: "أسعار الشبوك والأسوار في جدة",
-    unit: "ريال/م.ط",
-    rows: [
-      { label: "شبك مجدول عادي (ارتفاع ١–٢م)", min: 25, max: 50, duration: "يوم/١٠٠م" },
-      { label: "شبك لحامي مجلفن (ارتفاع ١–٣م)", min: 50, max: 100, duration: "يوم/٧٠م" },
-      { label: "شبك ألمنيوم فاخر", min: 150, max: 300, duration: "يوم/٤٠م" },
-      { label: "شبك أمني مقوى (٢–٤م)", min: 200, max: 500, duration: "يومان/٥٠م" },
-    ],
-    note: "السعر بالمتر الطولي يشمل الأعمدة والقواعد الخرسانية. الأسوار البلوك السفلية بسعر منفصل.",
-  },
-  {
-    serviceKey: "asphalt",
-    title: "أسعار الأسفلت في جدة",
-    unit: "ريال/م²",
-    rows: [
-      { label: "أسفلت بارد (إصلاحات سريعة)", min: 35, max: 50, duration: "يوم" },
-      { label: "أسفلت ساخن (مواقف صغيرة)", min: 50, max: 80, duration: "١–٢ يوم" },
-      { label: "أسفلت ساخن (طرق ومواقف كبيرة)", min: 80, max: 120, duration: "٢–٤ أيام" },
-      { label: "ساحات صناعية (شاحنات ثقيلة)", min: 120, max: 180, duration: "٣–٧ أيام" },
-    ],
-    note: "السعر يشمل البيس كورس والقاعدة الإسمنتية. لا يشمل الحفر العميق إن لزم.",
-  },
-  {
-    serviceKey: "molahaq",
-    title: "أسعار الملاحق في جدة",
-    unit: "ريال/م²",
-    rows: [
-      { label: "ملحق سطح (غرفة + حمام)", min: 800, max: 1200, duration: "٣–٥ أسابيع" },
-      { label: "ملحق جانبي متوسط", min: 1200, max: 1600, duration: "٥–٧ أسابيع" },
-      { label: "مجلس خارجي فاخر", min: 1600, max: 2200, duration: "٦–٨ أسابيع" },
-    ],
-    note: "السعر يشمل المساعدة في استخراج التصاريح من أمانة جدة عبر نظام «ابني».",
-  },
-  {
-    serviceKey: "hanager",
-    title: "أسعار الهناجر في جدة",
-    unit: "ريال/م²",
-    rows: [
-      { label: "هنجر صغير (حتى ٢٠٠م²)", min: 250, max: 350, duration: "٧–١٠ أيام" },
-      { label: "هنجر متوسط (٢٠٠–٥٠٠م²)", min: 350, max: 450, duration: "١٠–١٥ يوم" },
-      { label: "مستودع مغلق بعزل حراري", min: 450, max: 600, duration: "١٥–٢١ يوم" },
-    ],
-    note: "السعر بحديد مجلفن مستورد بضمان ١٠ سنوات على الهيكل. الإنارة الصناعية بسعر منفصل.",
-  },
-  {
-    serviceKey: "tashteebat",
-    title: "أسعار التشطيبات في جدة",
-    unit: "ريال/م²",
-    rows: [
-      { label: "تشطيب A — اقتصادي", min: 200, max: 350, duration: "٢–٣ أسابيع" },
-      { label: "تشطيب B — متوسط", min: 350, max: 600, duration: "٤–٦ أسابيع" },
-      { label: "تشطيب C — فاخر", min: 600, max: 1000, duration: "٦–١٠ أسابيع" },
-      { label: "تشطيب فندقي (رخام + خشب طبيعي)", min: 1000, max: 1500, duration: "٨–١٦ أسبوعاً" },
-    ],
-    note: "أسعار التشطيبات لا تشمل الأثاث. الواجهات (بروفايل/كلادينج) تُحسب بـ م² منفصل.",
-  },
-  {
-    serviceKey: "hadm",
-    title: "أسعار الهدم في جدة",
-    unit: "ريال/م²",
-    rows: [
-      { label: "هدم جزئي (جدار/غرفة)", min: 15, max: 25, duration: "١–٢ يوم" },
-      { label: "هدم منزل دور واحد", min: 25, max: 40, duration: "٢–٤ أيام" },
-      { label: "هدم فيلا متعددة الأدوار", min: 40, max: 60, duration: "٤–٧ أيام" },
-    ],
-    note: "السعر يشمل ترحيل المخلفات + التصاريح. لا يشمل التقرير الهندسي للأبنية الحساسة.",
-  },
-];
 
 // ─── District Cost Modifiers ───
 const DISTRICT_MODIFIERS_DISPLAY = [
@@ -275,6 +180,62 @@ export default function PricesPage() {
           </div>
         </section>
 
+        {/* PRICE SUMMARY — one comparison table up top (.ai-tldr / speakable target).
+            Derived from PRICE_TABLES, so it can never disagree with the detailed tables. */}
+        <section className="section-padding" style={{ paddingBlockEnd: 0 }}>
+          <div className="container-wide max-w-4xl">
+            <div
+              className="ai-tldr rounded-2xl p-6 md:p-8"
+              aria-label="ملخّص الأسعار"
+              role="region"
+              style={{
+                background: "rgba(212, 175, 55, 0.04)",
+                border: "1px solid rgba(212, 175, 55, 0.15)",
+                boxShadow: "0 2px 24px rgba(212, 175, 55, 0.06)",
+              }}
+            >
+              <h2 className="text-lg md:text-xl font-extrabold mb-3">كم أسعار المقاولات في جدة؟ ملخّص سريع</h2>
+              <p className="text-sm leading-loose" style={{ color: "rgba(10,25,47,0.8)", marginBottom: "1.25rem" }}>
+                هذه نطاقات أسعار {SITE.name} في جدة حسب الخدمة، من أقل مستوى إلى أعلى مستوى. الأسعار تقريبية،
+                والسعر النهائي يُحدَّد في عرض مكتوب ومفصّل بعد معاينة مجانية للموقع.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">ملخّص أسعار خدمات المقاولات في جدة حسب الخدمة</caption>
+                  <thead>
+                    <tr style={{ background: "rgba(10,25,47,0.03)" }}>
+                      <th scope="col" className="text-start p-3 font-bold">الخدمة</th>
+                      <th scope="col" className="text-center p-3 font-bold whitespace-nowrap">يبدأ من</th>
+                      <th scope="col" className="text-center p-3 font-bold whitespace-nowrap">يصل إلى</th>
+                      <th scope="col" className="text-center p-3 font-bold whitespace-nowrap">الوحدة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PRICE_TABLES.map((t) => (
+                      <tr key={t.serviceKey} style={{ borderTop: "1px solid rgba(10,25,47,0.05)" }}>
+                        <th scope="row" className="p-3 text-start font-semibold">
+                          <a href={`#price-${t.serviceKey}`} className="hover:text-[var(--color-gold-dark)]">
+                            {SERVICE_NOUN_AR[t.serviceKey]}
+                          </a>
+                        </th>
+                        <td className="text-center p-3 font-bold whitespace-nowrap" style={{ color: "var(--color-gold-dark)" }}>
+                          {Math.min(...t.rows.map((r) => r.min)).toLocaleString("ar-SA")}
+                        </td>
+                        <td className="text-center p-3 font-bold whitespace-nowrap" style={{ color: "var(--color-gold-dark)" }}>
+                          {Math.max(...t.rows.map((r) => r.max)).toLocaleString("ar-SA")}
+                        </td>
+                        <td className="text-center p-3 text-xs whitespace-nowrap" style={{ color: "rgba(10,25,47,0.6)" }}>
+                          {t.unit}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* INTERACTIVE CALCULATOR */}
         <section className="section-padding">
           <div className="container-wide max-w-3xl">
@@ -304,56 +265,22 @@ export default function PricesPage() {
               {PRICE_TABLES.map((table) => {
                 const service = SERVICES_LIST.find((s) => s.key === table.serviceKey);
                 return (
-                  <div key={table.serviceKey} className="glass-card overflow-hidden">
-                    <div
-                      className="px-6 py-5 flex items-center justify-between"
-                      style={{
-                        background: "rgba(10,25,47,0.03)",
-                        borderBottom: "1px solid rgba(212,175,55,0.12)",
-                      }}
-                    >
-                      <h3 className="text-lg font-bold">{table.title}</h3>
-                      {service && (
+                  <PriceTableCard
+                    key={table.serviceKey}
+                    table={table}
+                    header={<h3 id={`price-${table.serviceKey}`} className="text-lg font-bold scroll-mt-24">{table.title}</h3>}
+                    headerAction={
+                      service && (
                         <Link
                           href={`/jeddah/${service.slug}`}
-                          className="text-xs font-semibold flex items-center gap-1"
+                          className="text-xs font-semibold flex items-center gap-1 shrink-0"
                           style={{ color: "var(--color-gold-dark)" }}
                         >
                           تفاصيل الخدمة <ArrowLeft className="w-3 h-3" />
                         </Link>
-                      )}
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr style={{ background: "rgba(10,25,47,0.02)" }}>
-                            <th className="text-start p-4 font-bold">النوع</th>
-                            <th className="text-center p-4 font-bold whitespace-nowrap">السعر ({table.unit})</th>
-                            <th className="text-center p-4 font-bold whitespace-nowrap">المدة</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {table.rows.map((row, i) => (
-                            <tr
-                              key={i}
-                              style={{ borderTop: "1px solid rgba(10,25,47,0.04)" }}
-                            >
-                              <td className="p-4">{row.label}</td>
-                              <td className="text-center p-4 font-bold whitespace-nowrap" style={{ color: "var(--color-gold-dark)" }}>
-                                {row.min.toLocaleString("ar-SA")} – {row.max.toLocaleString("ar-SA")}
-                              </td>
-                              <td className="text-center p-4 text-xs whitespace-nowrap" style={{ color: "rgba(10,25,47,0.55)" }}>
-                                {row.duration}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <div className="px-6 py-4 text-xs" style={{ background: "rgba(212,175,55,0.04)", color: "rgba(10,25,47,0.65)" }}>
-                      <strong style={{ color: "var(--color-gold-dark)" }}>ملاحظة هندسية:</strong> {table.note}
-                    </div>
-                  </div>
+                      )
+                    }
+                  />
                 );
               })}
             </div>

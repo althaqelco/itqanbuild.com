@@ -5,8 +5,10 @@ import { ArrowLeft, MapPin, Calendar, CheckCircle, Phone, ShieldCheck, Award } f
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
-import { SITE, WHATSAPP_URL, SERVICES_LIST, DEFAULT_OG_IMAGE, LAST_CONTENT_UPDATE } from "@/lib/constants";
+import { SITE, WHATSAPP_URL, SERVICES_LIST, DISTRICTS_LIST, DEFAULT_OG_IMAGE, LAST_CONTENT_UPDATE } from "@/lib/constants";
 import { SPEAKABLE } from "@/lib/schema";
+import { AnswerBox } from "@/components/AITLDRBox";
+import { COMPANY_SERVICES_AR } from "@/components/CompanyFactsBox";
 
 export const revalidate = 86400;
 
@@ -247,6 +249,24 @@ export default function ProjectsPage() {
         {/* NLP INTRO */}
         <section className="py-6">
           <div className="container-wide max-w-4xl px-4">
+            {/* `.ai-tldr` — project counts per district, straight from DISTRICTS in constants.ts */}
+            <AnswerBox
+              heading={`مشاريع ${SITE.name} في جدة بالأرقام`}
+              ariaLabel="ملخّص المشاريع"
+              className="mb-8"
+              answer={
+                `نفّذت ${SITE.name} أكثر من ${SITE.projectsCompleted.toLocaleString("ar-SA", { useGrouping: false })} مشروع في جدة منذ عام ` +
+                `${SITE.foundedYear.toLocaleString("ar-SA", { useGrouping: false })}، في أعمال ${COMPANY_SERVICES_AR}. عدد المشاريع المنجزة في الأحياء التي نعمل فيها أكثر:`
+              }
+              facts={DISTRICTS_LIST.map((d) => ({
+                label: d.name,
+                value: (
+                  <Link href={`/jeddah/${d.slug}`} className="font-semibold">
+                    {d.projectsCount.toLocaleString("ar-SA")}+ مشروع
+                  </Link>
+                ),
+              }))}
+            />
             <p className="text-sm leading-loose" style={{ color: "rgba(10,25,47,0.7)" }}>
               يعرض هذا المعرض عيّنة مختارة من مشاريع <strong>{SITE.name}</strong> المنجزة في أحياء جدة المختلفة. كل مشروع تم تنفيذه تحت <strong>إشراف هندسي مباشر</strong> مع التزام صارم بمعايير <strong>كود البناء السعودي</strong> ومواصفات <strong>أمانة جدة</strong>. نوثّق جميع مشاريعنا بصور احترافية وإحداثيات GPS لتتمكن من معاينة الجودة بنفسك قبل اتخاذ قرارك.
             </p>

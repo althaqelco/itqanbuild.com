@@ -6,7 +6,9 @@
 
 import {
   SITE,
+  AUTHOR,
   SERVICE_TYPE_AR,
+  SERVICE_NOUN_AR,
   SERVICE_PRICE_RANGE,
   LAST_CONTENT_UPDATE,
   type ServiceData,
@@ -53,7 +55,8 @@ export function generateOrganizationSchema() {
     hasMap: SITE.social.googleMaps,
     address: {
       "@type": "PostalAddress",
-      streetAddress: SITE.address.street,
+      // Street + district, exactly as the visible NAP prints it (footer, contact, facts box)
+      streetAddress: `${SITE.address.street}، ${SITE.address.district}`,
       addressLocality: SITE.address.city,
       addressRegion: SITE.address.region,
       postalCode: SITE.address.postalCode,
@@ -86,7 +89,17 @@ export function generateOrganizationSchema() {
           closes: SITE.openingHours.closes,
         },
       },
+      {
+        "@type": "ContactPoint",
+        contactType: "sales",
+        name: "واتساب",
+        telephone: SITE.phone,
+        url: `https://wa.me/${SITE.whatsapp}`,
+        areaServed: "SA",
+        availableLanguage: ["Arabic"],
+      },
     ],
+    knowsAbout: Object.values(SERVICE_NOUN_AR).map((n) => `${n} في جدة`),
     areaServed: [
       { "@type": "City", name: "جدة" },
       { "@type": "Place", name: "حي الروضة" },
@@ -143,7 +156,23 @@ export function generateOrganizationSchema() {
     },
     keywords:
       "مقاول جدة، مقاول ترميم جدة، مقاول بناء جدة، مقاول أسفلت جدة، شركة مقاولات جدة، تسليم مفتاح جدة",
-    taxID: SITE.crNumber,
+    // The Commercial Registration (CR) number is a registration identifier — NOT a tax
+    // id. taxID/vatID both carry the ZATCA VAT registration number.
+    identifier: [
+      {
+        "@type": "PropertyValue",
+        propertyID: "CR",
+        name: "السجل التجاري",
+        value: SITE.crNumber,
+      },
+      {
+        "@type": "PropertyValue",
+        propertyID: "VAT",
+        name: "الرقم الضريبي",
+        value: SITE.vatNumber,
+      },
+    ],
+    taxID: SITE.vatNumber,
     vatID: SITE.vatNumber,
     numberOfEmployees: { "@type": "QuantitativeValue", value: 50 },
     // sameAs must point to profiles that describe THIS business — not generic
@@ -161,11 +190,11 @@ export function generateEngineerSchema() {
   return {
     "@type": "Person",
     "@id": `${BASE_URL}/#engineer`,
-    name: "المهندس أحمد الحربي",
-    givenName: "أحمد",
-    familyName: "الحربي",
+    name: AUTHOR.name,
+    givenName: AUTHOR.givenName,
+    familyName: AUTHOR.familyName,
     honorificPrefix: "م.",
-    jobTitle: "مدير المشاريع ورئيس القسم الفني",
+    jobTitle: AUTHOR.jobTitle,
     description:
       "مهندس مدني خريج جامعة الملك عبدالعزيز بخبرة تتجاوز 15 عاماً في قطاع المقاولات السعودي، أشرف على أكثر من 500 مشروع في جدة من الترميم إلى بناء الفلل والمشاريع التجارية.",
     knowsAbout: [
@@ -193,8 +222,8 @@ export function generateEngineerSchema() {
       },
     },
     worksFor: { "@id": `${BASE_URL}/#organization` },
-    url: `${BASE_URL}/about`,
-    image: `${BASE_URL}/images/engineer-profile-photo.avif`,
+    url: `${BASE_URL}${AUTHOR.profilePath}`,
+    image: `${BASE_URL}${AUTHOR.image}`,
   };
 }
 
@@ -250,7 +279,8 @@ export function generateServiceGraph(
         },
         breadcrumb: { "@id": `${pageUrl}/#breadcrumb` },
         inLanguage: "ar",
-        datePublished: `${SITE.foundedYear}-01-01`,
+        // No datePublished: the page has no recorded publication date, and the company's
+        // founding year is not one. dateModified/lastReviewed are the real signals.
         dateModified: LAST_CONTENT_UPDATE,
         lastReviewed: LAST_CONTENT_UPDATE,
         speakable: SPEAKABLE,

@@ -517,6 +517,63 @@ img, picture, video, canvas, svg {
   color: var(--color-navy);
 }
 
+.prose-article h2 {
+  scroll-margin-top: 6rem;
+}
+
+.prose-article h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  color: var(--color-navy);
+}
+
+/* Lead paragraph — the article's direct answer (speakable target) */
+.prose-article p.article-lead {
+  font-size: 1.02rem;
+  color: rgba(10, 25, 47, 0.88);
+}
+
+.prose-article blockquote {
+  margin-block: 1.25rem;
+  padding: 0.85rem 1.1rem;
+  border-inline-start: 3px solid var(--color-gold);
+  background: rgba(212, 175, 55, 0.06);
+  border-radius: 0.5rem;
+  font-size: 0.92rem;
+  line-height: 1.8;
+  color: rgba(10, 25, 47, 0.78);
+}
+
+/* Table of contents — plain anchors to the h2 ids, no JS */
+.article-toc {
+  margin-block: 1.5rem 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid rgba(212, 175, 55, 0.18);
+  border-radius: 0.75rem;
+  background: rgba(212, 175, 55, 0.04);
+}
+.article-toc-title {
+  font-size: 0.85rem !important;
+  font-weight: 800;
+  margin-bottom: 0.5rem !important;
+  color: var(--color-navy) !important;
+}
+.article-toc ol {
+  margin-block: 0;
+}
+.article-toc li {
+  margin-bottom: 0.25rem;
+}
+.article-toc a {
+  color: var(--color-gold-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
 .prose-article p {
   font-size: 0.95rem;
   line-height: 1.85;
@@ -565,6 +622,29 @@ img, picture, video, canvas, svg {
 
 .prose-article tr:nth-child(even) td {
   background: rgba(10, 25, 47, 0.02);
+}
+
+/* ─── Testimonials — scroll-snap track (all reviews are real, visible HTML) ─── */
+.testimonials-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: 1rem;
+}
+.testimonials-track::-webkit-scrollbar { display: none; }
+.testimonials-track:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 4px;
+}
+.testimonials-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  /* room for the card's shadow/hover lift inside the clipped track */
+  padding: 0.25rem;
 }
 
 /* ─── Details/Summary (FAQ accordion) — accessible defaults ─── */

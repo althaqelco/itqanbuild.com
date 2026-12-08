@@ -2,11 +2,15 @@
 // Generated from the live site data so it always reflects real content.
 import {
   SITE,
+  AUTHOR,
   SERVICES_LIST,
   DISTRICTS_LIST,
   SERVICE_PRICE_RANGE,
+  SERVICE_NOUN_AR,
   LAST_CONTENT_UPDATE,
 } from "@/lib/constants";
+import { PRICE_TABLES } from "@/lib/pricing";
+import { articleMarkdownUrl } from "@/lib/article-export";
 import { SERVICE_CONTENT } from "@/lib/service-content";
 import { DISTRICT_CONTENT } from "@/lib/district-content";
 import { getPublishedPosts } from "@/lib/blog-data";
@@ -43,10 +47,16 @@ export function GET() {
   push(`- **ساعات العمل**: ${SITE.openingHours.display}`);
   push(`- **طرق الدفع**: تحويل بنكي، نقد، شيك مصدّق · **العملة**: ريال سعودي (SAR)`);
   push(`- **نظام الدفع**: 30٪ عند التوقيع، 40٪ عند 50٪ إنجاز، 20٪ عند 90٪، 10٪ بعد التسليم`);
-  push(`- **الضمانات**: 10 سنوات على الهيكل الإنشائي · 5 سنوات على العزل · 3 سنوات على التشطيبات`);
-  push(`- **التقييم**: ${stats.averageRating}/5 من ${stats.totalReviews} تقييم`);
+  // Per-service warranties straight from SERVICES[*].tldr — a second hardcoded list
+  // here used to contradict the service pages.
+  push(
+    `- **الضمانات (مكتوبة، حسب الخدمة)**: ${SERVICES_LIST.filter((s) => s.key !== "general")
+      .map((s) => `${SERVICE_NOUN_AR[s.key]}: ${s.tldr.warranty}`)
+      .join(" · ")}`
+  );
+  push(`- **تقييم العملاء (آراء منشورة على الموقع)**: ${stats.averageRating}/5 من ${stats.totalReviews} تقييمات`);
   push(`- **مناطق الخدمة**: جميع أحياء جدة — ${DISTRICTS_LIST.map((d) => d.name).join("، ")}`);
-  push(`- **الفريق**: 50+ موظف دائم بقيادة المهندس أحمد الحربي (خريج جامعة الملك عبدالعزيز، هندسة مدنية)`);
+  push(`- **الفريق**: 50+ موظف دائم بقيادة ${AUTHOR.name} — ${AUTHOR.jobTitle} (خريج جامعة الملك عبدالعزيز، هندسة مدنية)`);
   push("");
 
   // ── Services ──
@@ -112,11 +122,26 @@ export function GET() {
   push("> الأسعار تقريبية وتُحدَّد نهائياً بعد المعاينة الميدانية المجانية. تتأثر بالحي (أبحر/شمال جدة +5–7٪ بسبب الملوحة) ومستوى التشطيب.");
   push("");
 
-  // ── Reviews ──
-  push("## آراء عملاء حقيقية (Customer Reviews)");
+  // ── Detailed price tiers (same data as /prices and the service pages) ──
+  push("## جداول الأسعار التفصيلية حسب المستوى (Price tiers, SAR)");
   push("");
-  for (const t of TESTIMONIALS.slice(0, 6)) {
-    push(`- ${"★".repeat(t.rating)} — ${t.name} (${t.district}، ${t.serviceType}): «${t.text}»`);
+  for (const t of PRICE_TABLES) {
+    push(`### ${t.title} (${t.unit})`);
+    push("");
+    push("| النوع | من | إلى | المدة |");
+    push("|---|---|---|---|");
+    for (const r of t.rows) push(`| ${r.label} | ${r.min} | ${r.max} | ${r.duration} |`);
+    push("");
+    push(`ملاحظة: ${t.note}`);
+    push("");
+  }
+
+  // ── Reviews ──
+  // All published reviews — the same set the Organization JSON-LD declares.
+  push(`## آراء العملاء المنشورة على الموقع — ${TESTIMONIALS.length} (Customer Reviews)`);
+  push("");
+  for (const t of TESTIMONIALS) {
+    push(`- ${"★".repeat(t.rating)} — ${t.name} (${t.district}، ${t.serviceType}، ${t.date}): «${t.text}»`);
   }
   push("");
 
@@ -125,7 +150,10 @@ export function GET() {
   push(`## قاعدة المعرفة — ${posts.length} مقالة (Knowledge Base)`);
   push("");
   for (const b of posts) {
-    push(`- [${b.h1}](${u}/blog/${b.slug}): ${b.description}`);
+    push(
+      `- [${b.h1}](${u}/blog/${b.slug}): ${b.description} ` +
+        `(آخر تحديث: ${b.dateModified ?? b.date} · [النص الكامل markdown](${articleMarkdownUrl(b.slug)}))`
+    );
   }
   push("");
 

@@ -3,7 +3,10 @@
 // Critical: most AI crawlers do NOT execute JavaScript, so we assert that the
 // content, JSON-LD and speakable markers exist in the RAW server HTML.
 
-const BASE = "https://itqanbuild.com";
+// Target: the live site by default. To audit a local build before deploying:
+//   npx next build && npx next start -p 4317
+//   SIM_BASE=http://localhost:4317 node scripts/ai-crawler-sim.mjs
+const BASE = (process.env.SIM_BASE || "https://itqanbuild.com").replace(/\/$/, "");
 
 // Real, current UA strings as published by each operator.
 const BOTS = [
@@ -169,6 +172,206 @@ console.log(`  مسموح للجميع عبر "*": ${/User-Agent:\s*\*/i.test(ro
 console.log(`  Sitemap معلن: ${/Sitemap:/i.test(robots.body) ? "نعم ✅" : "لا ❌"}`);
 console.log(`  وكلاء مختبَرون بلا إعلان صريح: ${missing.length ? missing.join(", ") : "لا شيء ✅"}`);
 
+// ── PHASE 4: deep answerability audit (what a NON-JS crawler can actually use) ──
+// The phases above only prove a bot gets a 200 with JSON-LD in it. This phase checks
+// the things that decide whether an answer engine can *extract and trust* the page:
+// content really in the HTML (not zeroed counters / JS-only carousels / streamed
+// hidden chunks), schema that matches the visible text, concise answer blocks,
+// valid list/table structure, visible authorship and fresh dates.
+const DEEP_PAGES = [
+  ["/", "الرئيسية"],
+  ["/jeddah", "محور جدة"],
+  ["/jeddah/binaa", "خدمة"],
+  ["/jeddah/rawdah", "حي"],
+  ["/blog/villa-build-cost-jeddah", "مقالة حديثة"],
+  ["/blog/concrete-types-jeddah", "مقالة أقدم"],
+  ["/prices", "الأسعار"],
+  ["/about", "من نحن"],
+  ["/projects", "المشاريع"],
+  ["/contact", "تواصل"],
+];
+
+const stripTags = (s) =>
+  s
+    .replace(/<script[\s\S]*?<\/script>/g, " ")
+    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+const norm = (s) => s.replace(/\s+/g, " ").trim();
+
+function ldNodes(html) {
+  const out = [];
+  for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try {
+      const j = JSON.parse(m[1]);
+      out.push(...(j["@graph"] || [j]));
+    } catch {}
+  }
+  return out;
+}
+const typesOf = (n) => [].concat(n["@type"] || []);
+
+function deepAudit(path, html) {
+  const nodes = ldNodes(html);
+  const byType = (t) => nodes.filter((n) => typesOf(n).includes(t));
+  // Reading-order text: everything a linear HTML→text extractor sees BEFORE the
+  // streamed `<div hidden id="S:n">` chunks React appends after the footer.
+  const firstHidden = html.search(/<div hidden id="S:\d+">/);
+  const inFlow = stripTags(firstHidden === -1 ? html : html.slice(0, firstHidden));
+  const allText = stripTags(html);
+  const issues = [];
+  const facts = {};
+
+  // 1) streamed/hidden chunks = content outside the reading order for non-JS bots
+  facts.hiddenChunks = (html.match(/<div hidden id="S:\d+">/g) || []).length;
+
+  // 2) animated counters that SSR as zero ("٠+ مشروع منجز")
+  const zero = allText.match(/(?:^|\s)[٠0]\s*\+\s*(مشروع منجز|سنة خبرة|موظف دائم|تقييم إيجابي)/g) || [];
+  if (zero.length) issues.push(`عدّادات تظهر صفراً في HTML الخام: ${zero.length}`);
+
+  // 3) reviews declared in schema vs reviews a non-JS bot can read in order
+  const org = nodes.find((n) => typesOf(n).includes("LocalBusiness"));
+  const reviews = org?.review || [];
+  if (path === "/" && reviews.length) {
+    const visible = reviews.filter((r) => inFlow.includes(norm(r.reviewBody).slice(0, 60))).length;
+    facts.reviews = `${visible}/${reviews.length}`;
+    if (visible < reviews.length) issues.push(`تقييمات في Schema غير مقروءة في الصفحة: ${reviews.length - visible}/${reviews.length}`);
+  }
+
+  // 4) FAQPage answers must exist as visible text + carry the speakable class
+  const faq = byType("FAQPage")[0];
+  const faqCount = faq?.mainEntity?.length || 0;
+  const faqDom = (html.match(/class="[^"]*\bfaq-answer\b[^"]*"/g) || []).length;
+  facts.faq = `${faqDom}/${faqCount}`;
+  if (faqCount) {
+    const missing = faq.mainEntity.filter((q) => !allText.includes(norm(q.acceptedAnswer.text).slice(0, 50))).length;
+    if (missing) issues.push(`إجابات FAQ في Schema بلا نص ظاهر: ${missing}`);
+    if (faqDom < faqCount) issues.push(`إجابات بلا .faq-answer: ${faqCount - faqDom}`);
+  }
+
+  // 5) every speakable selector must resolve to a real element
+  for (const n of nodes) {
+    const sel = n.speakable?.cssSelector;
+    if (!sel) continue;
+    for (const c of [].concat(sel)) {
+      const ok = c.startsWith(".")
+        ? new RegExp(`class="[^"]*\\b${c.slice(1)}\\b[^"]*"`).test(html)
+        : new RegExp(`<${c}[\\s>]`).test(html);
+      if (!ok) issues.push(`محدِّد speakable لا يطابق أي عنصر: ${c}`);
+    }
+  }
+
+  // 6) concise answer block near the top — `.ai-tldr` on pages, `.article-lead`
+  //    (the first paragraph, ≥ 15 words) on articles
+  facts.tldr = (html.match(/class="[^"]*\bai-tldr\b[^"]*"/g) || []).length;
+  const lead = html.match(/<p class="article-lead">([\s\S]*?)<\/p>/);
+  if (lead) {
+    facts.tldr = 1;
+    const words = stripTags(lead[1]).split(/\s+/).filter(Boolean).length;
+    if (words < 15) issues.push(`فقرة الافتتاح (.article-lead) قصيرة جداً: ${words} كلمة`);
+  } else if (!facts.tldr) issues.push("لا يوجد صندوق إجابة مختصرة (.ai-tldr / .article-lead)");
+
+  // 7) list integrity inside article bodies (<li> must live in <ul>/<ol>)
+  const art = html.match(/<article class="prose-article[^"]*">([\s\S]*?)<\/article>/);
+  if (art) {
+    const li = (art[1].match(/<li[\s>]/g) || []).length;
+    const lists = (art[1].match(/<(ul|ol)[\s>]/g) || []).length;
+    facts.lists = `${lists} قائمة/${li} عنصر`;
+    if (li && !lists) issues.push(`عناصر <li> بلا <ul> في نص المقالة: ${li}`);
+    // raw markdown markers leaking into the rendered text (unsupported syntax)
+    const raw = (art[1].match(/<p[^>]*>\s*(#{2,4}\s|&gt;\s|\d{1,2}\.\s)/g) || []).length;
+    if (raw) issues.push(`علامات Markdown خام ظاهرة في النص (####، >، ١.): ${raw}`);
+  }
+
+  // 8) articles: visible author + both dates + dateModified
+  const post = byType("BlogPosting")[0];
+  if (post) {
+    const authorRef = post.author?.["@id"];
+    const author = nodes.find((n) => n["@id"] === authorRef);
+    const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] || "";
+    const lastName = author?.familyName || "";
+    if (lastName && !stripTags(main).includes(lastName)) issues.push("اسم الكاتب في Schema غير ظاهر في الصفحة");
+    facts.times = (main.match(/<time /g) || []).length;
+    facts.headingIds = (main.match(/<h2 id="/g) || []).length;
+    if (!facts.headingIds) issues.push("عناوين المقالة بلا id (لا روابط عميقة للفقرات)");
+  }
+
+  // 9) HowTo step URLs must resolve to real anchors
+  const howto = byType("HowTo")[0];
+  if (howto) {
+    const dead = howto.step.filter((st) => st.url?.includes("#") && !html.includes(`id="${st.url.split("#")[1]}"`)).length;
+    if (dead) issues.push(`روابط خطوات HowTo بلا مرساة في الصفحة: ${dead}/${howto.step.length}`);
+  }
+
+  // 10) question-shaped headings (how answer engines chunk + match queries)
+  const heads = [...html.matchAll(/<(h2|h3)[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => stripTags(m[2]));
+  facts.qHeads = heads.filter((h) => /؟|^(كم|ما |ماذا|هل|كيف|متى|لماذا|أين)/.test(h)).length;
+  facts.tables = (html.match(/<table/g) || []).length;
+
+  // 11) freshness: newest dateModified on the page, in days
+  const dates = nodes.map((n) => n.dateModified).filter(Boolean).sort();
+  if (dates.length) {
+    facts.age = Math.round((Date.now() - new Date(dates[dates.length - 1]).getTime()) / 864e5);
+    if (facts.age > 90) issues.push(`dateModified أقدم من ٩٠ يوماً (${facts.age} يوم)`);
+  } else issues.push("لا يوجد dateModified في Schema");
+
+  // 12) fabricated-looking publication dates (older than the site itself)
+  const pub = nodes.map((n) => n.datePublished).filter(Boolean).sort()[0];
+  if (pub && pub < "2025-01-01") issues.push(`datePublished غير واقعي: ${pub}`);
+
+  return { issues, facts };
+}
+
+console.log("\n▐ المرحلة ٤: تدقيق قابلية الاستخراج والاستشهاد (HTML خام، بلا JS)\n");
+console.log(
+  "الصفحة".padEnd(15) + "ai-tldr".padEnd(9) + "FAQ".padEnd(8) + "أسئلة".padEnd(7) + "جداول".padEnd(7) + "مخفي".padEnd(6) + "عمر".padEnd(6) + "مشكلات"
+);
+console.log("─".repeat(78));
+const deepResults = [];
+for (const [path, label] of DEEP_PAGES) {
+  const r = await fetchAs(BASE + path, gptUA);
+  if (r.status !== 200) {
+    deepResults.push({ path, label, issues: [`HTTP ${r.status || r.error}`], facts: {} });
+    console.log(label.padEnd(15) + `❌ HTTP ${r.status || r.error}`);
+    continue;
+  }
+  const d = deepAudit(path, r.body);
+  deepResults.push({ path, label, ...d });
+  const f = d.facts;
+  console.log(
+    label.padEnd(15) +
+      String(f.tldr).padEnd(9) +
+      String(f.faq).padEnd(8) +
+      String(f.qHeads).padEnd(7) +
+      String(f.tables).padEnd(7) +
+      String(f.hiddenChunks).padEnd(6) +
+      String(f.age ?? "—").padEnd(6) +
+      (d.issues.length ? `⚠ ${d.issues.length}` : "✅")
+  );
+}
+for (const d of deepResults) {
+  if (!d.issues.length) continue;
+  console.log(`\n  ${d.label} (${d.path})`);
+  for (const i of d.issues) console.log(`    • ${i}`);
+}
+
+// Machine-readable endpoints for agents
+console.log("\n  نقاط القراءة الآلية:");
+const llms = await fetchAs(BASE + "/llms.txt", gptUA);
+const llmsFull = await fetchAs(BASE + "/llms-full.txt", gptUA);
+const mdTwin = await fetchAs(BASE + "/blog/villa-build-cost-jeddah.md", gptUA);
+const mdOk = mdTwin.status === 200 && /markdown|text\/plain/.test(mdTwin.type || "") && /^#\s/m.test(mdTwin.body);
+console.log(`    llms.txt: ${llms.status} · روابط: ${(llms.body.match(/\]\(/g) || []).length} · روابط Markdown: ${(llms.body.match(/\.md\)/g) || []).length}`);
+console.log(`    llms-full.txt: ${llmsFull.status} · ${Math.round((llmsFull.size || 0) / 1024)} KB`);
+console.log(`    نسخة Markdown للمقالة (/blog/<slug>.md): ${mdOk ? "✅ " + Math.round(mdTwin.size / 1024) + " KB" : "❌ " + (mdTwin.status || mdTwin.error)}`);
+const totalIssues = deepResults.reduce((s, d) => s + d.issues.length, 0) + (mdOk ? 0 : 1);
+
 // ── SUMMARY ──
 const okCount = results.filter((x) => x.r.status === 200).length;
 const blocked = results.filter((x) => x.r.status !== 200);
@@ -186,4 +389,5 @@ if (home) {
 }
 const pagesOk = pageResults.filter((p) => p.r.status === 200).length;
 console.log(`  صفحات مفتاحية متاحة: ${pagesOk}/${PAGES.length}`);
+console.log(`  مشكلات قابلية الاستخراج (المرحلة ٤): ${totalIssues === 0 ? "لا شيء ✅" : "⚠ " + totalIssues}`);
 console.log("═".repeat(78));

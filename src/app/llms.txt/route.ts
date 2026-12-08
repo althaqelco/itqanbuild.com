@@ -8,6 +8,7 @@ import {
   LAST_CONTENT_UPDATE,
 } from "@/lib/constants";
 import { getPublishedPosts } from "@/lib/blog-data";
+import { articleMarkdownUrl } from "@/lib/article-export";
 
 export const dynamic = "force-static";
 
@@ -24,6 +25,17 @@ export function GET() {
       `${SITE.projectsCompleted}+ مشروع منجز، ضمان مكتوب يصل إلى 10 سنوات. ` +
       `ساعات العمل: ${SITE.openingHours.display}. الهاتف/واتساب: ${SITE.phone}. الموقع: ${u}`
   );
+  L.push("");
+
+  // Key facts as a plain list — the fields an assistant needs to answer
+  // "who are they / where / when open / how to reach" without opening another page.
+  L.push("## حقائق أساسية (Key Facts)");
+  L.push(`- الاسم: ${SITE.name} (${SITE.nameEn}) — مقاول عام`);
+  L.push(`- العنوان: ${SITE.address.street}، ${SITE.address.district}، ${SITE.address.city} ${SITE.address.postalCode}، المملكة العربية السعودية`);
+  L.push(`- الهاتف وواتساب: ${SITE.phone} · البريد: ${SITE.email}`);
+  L.push(`- ساعات العمل: ${SITE.openingHours.display}`);
+  L.push(`- السجل التجاري: ${SITE.crNumber} · الرقم الضريبي: ${SITE.vatNumber}`);
+  L.push(`- منطقة الخدمة: مدينة جدة — ${DISTRICTS_LIST.map((d) => d.name).join("، ")} وباقي الأحياء`);
   L.push("");
 
   L.push("## الخدمات (Services in Jeddah)");
@@ -46,10 +58,15 @@ export function GET() {
   L.push(`- [معرض المشاريع المنجزة](${u}/projects)`);
   L.push("");
 
-  L.push("## أدلة المعرفة (Knowledge Guides)");
+  // Articles link to their MARKDOWN twins (/blog/<slug>.md): the full text with no
+  // layout to strip. The HTML page is the same URL without ".md".
   const posts = getPublishedPosts();
-  for (const p of posts.filter((b) => b.tier === "pillar")) {
-    L.push(`- [${p.h1}](${u}/blog/${p.slug})`);
+  const pillars = posts.filter((b) => b.tier === "pillar");
+  const others = posts.filter((b) => b.tier !== "pillar");
+
+  L.push("## أدلة المعرفة (Knowledge Guides — markdown)");
+  for (const p of pillars) {
+    L.push(`- [${p.h1}](${articleMarkdownUrl(p.slug)}): ${p.description}`);
   }
   L.push("");
 
@@ -59,6 +76,12 @@ export function GET() {
   L.push(`- [المدونة — ${posts.length} مقالة متخصّصة](${u}/blog)`);
   L.push(`- [النص الكامل للاستشهاد (llms-full)](${u}/llms-full.txt)`);
   L.push(`- [خريطة الموقع XML](${u}/sitemap.xml)`);
+  L.push("");
+  // llmstxt.org: "Optional" = secondary links a model may skip when context is tight.
+  L.push("## Optional");
+  for (const p of others) {
+    L.push(`- [${p.h1}](${articleMarkdownUrl(p.slug)})`);
+  }
   L.push("");
   L.push(`<!-- آخر تحديث: ${LAST_CONTENT_UPDATE} · مُولّد لمحرّكات بحث الذكاء الاصطناعي (AEO) -->`);
 

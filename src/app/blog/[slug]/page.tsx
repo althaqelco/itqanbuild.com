@@ -6,9 +6,10 @@ import { ArrowRight, Clock, Calendar } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
-import { SITE, SERVICES, WHATSAPP_URL, toOgImage } from "@/lib/constants";
+import { SITE, AUTHOR, SERVICES, WHATSAPP_URL, toOgImage } from "@/lib/constants";
 import { getPublishedPosts, BLOG_POST_SERVICE, type BlogPost } from "@/lib/blog-data";
 import { POSTS_CONTENT } from "@/content/posts";
+import { parseArticle, tableOfContents, type ArticleBlock } from "@/lib/article-markdown";
 
 export const revalidate = 3600;
 
@@ -27,7 +28,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: post.title,
     description: post.description,
-    alternates: { canonical: `${SITE.url}/blog/${slug}` },
+    alternates: {
+      canonical: `${SITE.url}/blog/${slug}`,
+      // Clean markdown twin for AI agents / answer engines (see app/blog-md/[slug]/route.ts)
+      types: { "text/markdown": `${SITE.url}/blog/${slug}.md` },
+    },
+    authors: [{ name: AUTHOR.name, url: `${SITE.url}${AUTHOR.profilePath}` }],
     openGraph: {
       type: "article",
       title: post.h1,
@@ -43,7 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ],
       publishedTime: post.date,
       modifiedTime: post.dateModified ?? post.date,
-      authors: ["المهندس أحمد الحربي"],
+      authors: [AUTHOR.name],
       tags: [post.category, "مقاول جدة", "مقاولات السعودية"],
     },
     twitter: {
@@ -88,88 +94,104 @@ function processInline(text: string): React.ReactNode[] {
   return out;
 }
 
-function renderMarkdown(md: string) {
-  const lines = md.trim().split("\n");
-  const elements: React.ReactNode[] = [];
-  let tableRows: string[][] = [];
-  let inTable = false;
-  let key = 0;
+// Blocks → semantic HTML. Lists are real <ul>/<ol>, every h2 carries an id, the first
+// paragraph is the `.article-lead` (speakable target), and the table of contents is
+// placed right before the first h2 — all server-rendered, zero client JS.
+function renderBlocks(blocks: ArticleBlock[]) {
+  const toc = tableOfContents(blocks);
+  const firstH2 = blocks.findIndex((b) => b.type === "h2");
+  const out: React.ReactNode[] = [];
 
-  function flushTable() {
-    if (tableRows.length < 2) return;
-    const header = tableRows[0];
-    const body = tableRows.slice(2); // skip separator row
-    elements.push(
-      <div key={key++} className="overflow-x-auto my-4">
-        <table>
-          <thead>
-            <tr>{header.map((h, i) => <th key={i}>{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {body.map((row, ri) => (
-              <tr key={ri}>{row.map((cell, ci) => <td key={ci}>{cell}</td>)}</tr>
+  blocks.forEach((b, i) => {
+    if (i === firstH2 && toc.length >= 3) {
+      out.push(
+        <nav key="toc" aria-label="محتويات المقال" className="article-toc">
+          <p className="article-toc-title">في هذا المقال</p>
+          <ol>
+            {toc.map((t) => (
+              <li key={t.id}>
+                <a href={`#${t.id}`}>{t.text}</a>
+              </li>
             ))}
-          </tbody>
-        </table>
-      </div>
-    );
-    tableRows = [];
-    inTable = false;
-  }
-
-  for (const line of lines) {
-    if (line.startsWith("|")) {
-      inTable = true;
-      tableRows.push(line.split("|").filter(Boolean).map((c) => c.trim()));
-      continue;
+          </ol>
+        </nav>
+      );
     }
-    if (inTable) flushTable();
-    if (!line.trim()) continue;
-
-    const trimmedLine = line.trim();
-    if (trimmedLine.startsWith("![")) {
-      const match = trimmedLine.match(/^!\[([^\]]*)\]\(([^)]+)\)/);
-      if (match) {
-        const alt = match[1];
-        const src = match[2];
-        elements.push(
-          <div key={key++} className="my-6 overflow-hidden rounded-xl shadow-lg border border-[rgba(248,246,240,0.08)] relative aspect-[16/9]">
-            <Image
-              src={src}
-              alt={alt}
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 720px"
-            />
+    switch (b.type) {
+      case "h2":
+        out.push(<h2 key={i} id={b.id}>{processInline(b.text)}</h2>);
+        break;
+      case "h3":
+        out.push(<h3 key={i}>{processInline(b.text)}</h3>);
+        break;
+      case "h4":
+        out.push(<h4 key={i}>{processInline(b.text)}</h4>);
+        break;
+      case "label":
+        out.push(<p key={i} className="font-bold mt-3 mb-1">{processInline(b.text)}</p>);
+        break;
+      case "p":
+        out.push(
+          <p key={i} className={b.lead ? "article-lead" : undefined}>
+            {processInline(b.text)}
+          </p>
+        );
+        break;
+      case "quote":
+        out.push(<blockquote key={i}>{processInline(b.text)}</blockquote>);
+        break;
+      case "ul":
+        out.push(
+          <ul key={i}>
+            {b.items.map((item, j) => <li key={j}>{processInline(item)}</li>)}
+          </ul>
+        );
+        break;
+      case "ol":
+        out.push(
+          <ol key={i} style={b.arabicDigits ? undefined : { listStyleType: "decimal" }}>
+            {b.items.map((item, j) => (
+              <li key={j} value={item.value}>{processInline(item.text)}</li>
+            ))}
+          </ol>
+        );
+        break;
+      case "table":
+        out.push(
+          <div key={i} className="overflow-x-auto my-4">
+            <table>
+              <thead>
+                <tr>{b.header.map((h, j) => <th key={j} scope="col">{processInline(h)}</th>)}</tr>
+              </thead>
+              <tbody>
+                {b.rows.map((row, ri) => (
+                  <tr key={ri}>{row.map((cell, ci) => <td key={ci}>{processInline(cell)}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         );
-        continue;
-      }
+        break;
+      case "img":
+        out.push(
+          <div key={i} className="my-6 overflow-hidden rounded-xl shadow-lg border border-[rgba(248,246,240,0.08)] relative aspect-[16/9]">
+            <Image src={b.src} alt={b.alt} fill className="object-cover" sizes="(max-width: 768px) 100vw, 720px" />
+          </div>
+        );
+        break;
     }
-
-    if (line.startsWith("## "))
-      elements.push(<h2 key={key++}>{processInline(line.slice(3))}</h2>);
-    else if (line.startsWith("### ")) {
-      const h3 = line.slice(4);
-      // Short colon-terminated labels ("الوصف:", "العيوب:") are inline sublabels,
-      // not section headings — render as bold paragraphs to avoid heading-outline bloat.
-      const isLabel =
-        /[:：]\s*$/.test(h3) && h3.replace(/[:：]\s*$/, "").trim().split(/\s+/).length <= 3;
-      elements.push(
-        isLabel ? (
-          <p key={key++} className="font-bold mt-3 mb-1">{processInline(h3)}</p>
-        ) : (
-          <h3 key={key++}>{processInline(h3)}</h3>
-        )
-      );
-    } else if (line.startsWith("- "))
-      elements.push(<li key={key++}>{processInline(line.slice(2))}</li>);
-    else
-      elements.push(<p key={key++}>{processInline(line)}</p>);
-  }
-  if (inTable) flushTable();
-  return elements;
+  });
+  return out;
 }
+
+// "٥ أغسطس ٢٠٢٦" — readable Arabic date; the ISO value stays in <time dateTime>.
+const formatDateAr = (iso: string) =>
+  new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-arab", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`));
 
 export default async function BlogArticlePage({ params }: Props) {
   const { slug } = await params;
@@ -192,6 +214,11 @@ export default async function BlogArticlePage({ params }: Props) {
   // The commercial (money) page this article supports — for in-content internal linking
   const relatedService = SERVICES[BLOG_POST_SERVICE[slug]];
 
+  const blocks = parseArticle(content);
+  const hasFaqs = Boolean(post.faqs && post.faqs.length > 0);
+  const modified = post.dateModified ?? post.date;
+  const wasUpdated = modified !== post.date;
+
   const pageUrl = `${SITE.url}/blog/${slug}`;
   const articleSchema = {
     "@context": "https://schema.org",
@@ -204,6 +231,9 @@ export default async function BlogArticlePage({ params }: Props) {
         description: post.description,
         isPartOf: { "@id": `${SITE.url}/#website` },
         breadcrumb: { "@id": `${pageUrl}/#breadcrumb` },
+        primaryImageOfPage: { "@type": "ImageObject", url: `${SITE.url}${toOgImage(post.image)}` },
+        datePublished: post.date,
+        dateModified: modified,
         inLanguage: "ar",
       },
       {
@@ -216,7 +246,7 @@ export default async function BlogArticlePage({ params }: Props) {
           `${SITE.url}/images/blog/${post.slug}-body.avif`
         ],
         datePublished: post.date,
-        dateModified: post.dateModified ?? post.date,
+        dateModified: modified,
         inLanguage: "ar",
         articleSection: post.category,
         keywords: [post.category, "مقاول جدة", "مقاولات السعودية", post.h1.split("—")[0].trim()],
@@ -228,9 +258,11 @@ export default async function BlogArticlePage({ params }: Props) {
         ...(relatedService
           ? { about: { "@id": `${SITE.url}/jeddah/${relatedService.slug}/#service` } }
           : {}),
+        // Speakable = the parts worth reading aloud / quoting: the headline, the lead
+        // paragraph and the FAQ answers — not the whole article body.
         speakable: {
           "@type": "SpeakableSpecification",
-          cssSelector: ["h1", ".prose-article"],
+          cssSelector: ["h1", ".article-lead", ...(hasFaqs ? [".faq-answer"] : [])],
         },
       },
       {
@@ -281,12 +313,35 @@ export default async function BlogArticlePage({ params }: Props) {
                 <h1 className="text-2xl md:text-3.5xl font-extrabold mb-4 leading-snug" style={{ color: "var(--color-pearl)", fontSize: "clamp(1.5rem, 4vw, 2.25rem)" }}>
                   {post.h1}
                 </h1>
+                {/* Visible byline — must match BlogPosting.author (#engineer) in the JSON-LD */}
+                <div className="flex items-center gap-3 mb-4">
+                  <Image
+                    src={AUTHOR.image}
+                    alt={AUTHOR.name}
+                    width={40}
+                    height={40}
+                    className="rounded-full shrink-0"
+                  />
+                  <p className="text-xs leading-relaxed" style={{ color: "rgba(248,246,240,0.75)" }}>
+                    بقلم{" "}
+                    <Link href={AUTHOR.profilePath} rel="author" className="font-bold underline underline-offset-2" style={{ color: "var(--color-pearl)" }}>
+                      {AUTHOR.shortName}
+                    </Link>
+                    <span className="block" style={{ color: "rgba(248,246,240,0.55)" }}>
+                      {AUTHOR.jobTitle} — {SITE.name}
+                    </span>
+                  </p>
+                </div>
                 <div className="flex items-center gap-4 text-xs flex-wrap" style={{ color: "rgba(248,246,240,0.6)" }}>
                   <span className="flex items-center gap-1">
                     <Calendar className="w-3 h-3" />
-                    {post.dateModified && post.dateModified !== post.date ? "آخر تحديث: " : "نُشر: "}
-                    <time dateTime={post.dateModified ?? post.date}>{post.dateModified ?? post.date}</time>
+                    نُشر: <time dateTime={post.date}>{formatDateAr(post.date)}</time>
                   </span>
+                  {wasUpdated && (
+                    <span>
+                      آخر تحديث: <time dateTime={modified}>{formatDateAr(modified)}</time>
+                    </span>
+                  )}
                   <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{post.readTime}</span>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style={{ background: "rgba(212,175,55,0.15)", color: "var(--color-gold)" }}>
                     {post.category}
@@ -314,12 +369,12 @@ export default async function BlogArticlePage({ params }: Props) {
         {/* Content */}
         <section className="section-padding">
           <div className="container-wide" style={{ maxWidth: "720px" }}>
-            <article className="prose-article">{renderMarkdown(content)}</article>
+            <article className="prose-article">{renderBlocks(blocks)}</article>
 
             {/* On-page FAQ — visible + emitted as FAQPage JSON-LD (AEO / rich results) */}
             {post.faqs && post.faqs.length > 0 && (
               <div className="mt-12">
-                <h2 className="text-xl font-extrabold mb-5">أسئلة شائعة</h2>
+                <h2 id="faq" className="text-xl font-extrabold mb-5 scroll-mt-24">أسئلة شائعة</h2>
                 <div className="space-y-3">
                   {post.faqs.map((f, i) => (
                     <details key={i} className="glass-card p-4 group" {...(i === 0 ? { open: true } : {})}>

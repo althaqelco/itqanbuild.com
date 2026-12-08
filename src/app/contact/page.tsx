@@ -7,6 +7,7 @@ import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import ContactForm from "@/components/ContactForm";
 import { SITE, SERVICES_LIST, DISTRICTS_LIST, WHATSAPP_URL, DEFAULT_OG_IMAGE, LAST_CONTENT_UPDATE } from "@/lib/constants";
 import { SPEAKABLE } from "@/lib/schema";
+import CompanyFactsBox, { COMPANY_ADDRESS_AR } from "@/components/CompanyFactsBox";
 
 export const revalidate = 3600;
 
@@ -128,6 +129,15 @@ export default function ContactPage() {
         {/* INTRO — NLP Rich */}
         <section className="section-padding">
           <div className="container-wide max-w-4xl">
+            {/* `.ai-tldr` — how to reach the business, answered in one block */}
+            <CompanyFactsBox
+              heading={`كيف تتواصل مع ${SITE.name} في جدة؟`}
+              className="mb-8"
+              answer={
+                `للتواصل مع ${SITE.name} في جدة: اتصل أو راسلنا عبر واتساب على ${SITE.phoneDisplay}، أو زر مكتبنا في ${COMPANY_ADDRESS_AR}. ` +
+                `ساعات العمل: ${SITE.openingHours.display}. المعاينة مجانية وعرض السعر مكتوب خلال ٢٤ ساعة.`
+              }
+            />
             <p className="text-sm leading-loose mb-0" style={{ color: "rgba(10,25,47,0.7)" }}>
               تبحث عن <strong>مقاول معتمد في جدة</strong> لمشروعك القادم؟ شركة <strong>{SITE.name}</strong> — المسجّلة رسمياً لدى <strong>وزارة التجارة</strong> (سجل تجاري {SITE.crNumber}) وعضو <strong>الغرفة التجارية الصناعية بجدة</strong> — تقدم لك <strong>معاينة ميدانية مجانية</strong> مع عرض سعر مكتوب تفصيلي خلال ٢٤ ساعة. نخدم جميع أحياء جدة بخبرة تتجاوز <strong>{SITE.yearsExperience} عاماً</strong> وأكثر من <strong>{SITE.projectsCompleted} مشروع منجز</strong> في تخصصات البناء والترميم والشبوك والأسفلت والملاحق والهناجر والتشطيبات.
             </p>

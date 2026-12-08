@@ -14,42 +14,46 @@ interface StatsCounterProps {
   duration?: number; // animation duration in ms
 }
 
+type Phase = "static" | "armed" | "running";
+
 /**
- * StatsCounter — animated counter triggered by Intersection Observer
- * INP-safe: uses requestAnimationFrame, no setInterval
- * Respects prefers-reduced-motion (shows final value instantly)
+ * StatsCounter — count-up animation that never lies to a crawler.
+ *
+ * The server HTML (and the first client paint) always shows the REAL values.
+ * Most AI crawlers do not run JavaScript, so a counter that starts at 0 and
+ * waits for an IntersectionObserver publishes "٠+ مشروع منجز" as a fact.
+ *
+ * The count-up is a client-only enhancement: after hydration, a counter that is
+ * still off-screen is reset to 0 ("armed") and plays once it scrolls into view.
+ * A counter already on screen at hydration keeps its real value (no replay).
+ * INP-safe (requestAnimationFrame) and respects prefers-reduced-motion.
  */
 export default function StatsCounter({ stats, duration = 1800 }: StatsCounterProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [hasAnimated, setHasAnimated] = useState(false);
+  const [phase, setPhase] = useState<Phase>("static");
 
   useEffect(() => {
-    if (hasAnimated) return;
+    const node = containerRef.current;
+    if (!node) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reducedMotion) {
-      setHasAnimated(true);
-      return;
-    }
+    const rect = node.getBoundingClientRect();
+    const onScreen = rect.top < window.innerHeight && rect.bottom > 0;
+    if (onScreen) return; // already visible — leave the real numbers alone
 
+    setPhase("armed");
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setHasAnimated(true);
-            observer.disconnect();
-          }
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setPhase("running");
+          observer.disconnect();
         }
       },
       { threshold: 0.3 }
     );
-
-    if (containerRef.current) {
-      observer.observe(containerRef.current);
-    }
-
+    observer.observe(node);
     return () => observer.disconnect();
-  }, [hasAnimated]);
+  }, []);
 
   return (
     <div
@@ -57,12 +61,7 @@ export default function StatsCounter({ stats, duration = 1800 }: StatsCounterPro
       className="grid grid-cols-2 md:grid-cols-4 gap-6"
     >
       {stats.map((stat, i) => (
-        <StatItem
-          key={i}
-          stat={stat}
-          shouldAnimate={hasAnimated}
-          duration={duration}
-        />
+        <StatItem key={i} stat={stat} phase={phase} duration={duration} />
       ))}
     </div>
   );
@@ -70,17 +69,17 @@ export default function StatsCounter({ stats, duration = 1800 }: StatsCounterPro
 
 function StatItem({
   stat,
-  shouldAnimate,
+  phase,
   duration,
 }: {
   stat: Stat;
-  shouldAnimate: boolean;
+  phase: Phase;
   duration: number;
 }) {
-  const [current, setCurrent] = useState(0);
+  const [animated, setAnimated] = useState(0);
 
   useEffect(() => {
-    if (!shouldAnimate) return;
+    if (phase !== "running") return;
 
     let startTime: number | null = null;
     let frameId: number;
@@ -91,7 +90,7 @@ function StatItem({
       const progress = Math.min(elapsed / duration, 1);
       // Ease-out cubic
       const eased = 1 - Math.pow(1 - progress, 3);
-      setCurrent(Math.round(stat.value * eased));
+      setAnimated(Math.round(stat.value * eased));
 
       if (progress < 1) {
         frameId = requestAnimationFrame(tick);
@@ -100,7 +99,10 @@ function StatItem({
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [shouldAnimate, stat.value, duration]);
+  }, [phase, stat.value, duration]);
+
+  // "static" (SSR, first paint, reduced motion, already on screen) = real value.
+  const current = phase === "static" ? stat.value : animated;
 
   return (
     <div className="glass-card p-6 text-center">

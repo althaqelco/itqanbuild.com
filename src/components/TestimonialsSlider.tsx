@@ -5,21 +5,30 @@ import { Star, ChevronLeft, ChevronRight, Quote, MapPin, CheckCircle } from "luc
 import { TESTIMONIALS, type Testimonial } from "@/lib/testimonials";
 
 /**
- * TestimonialsSlider — INP-safe carousel
- * - Auto-advances every 6s (pausable on hover)
- * - Only auto-advances when visible (IntersectionObserver)
- * - Touch swipe support on mobile
- * - Keyboard accessible (arrow keys + tab)
- * - Pure CSS transitions (no animation libraries)
+ * TestimonialsSlider — CSS scroll-snap carousel
+ *
+ * Every review is rendered in the HTML and laid out in normal flow (one per
+ * "page" of a horizontal scroll-snap track). That is deliberate:
+ * - Non-JS crawlers (most AI answer engines) read the raw HTML. A carousel that
+ *   only mounts the active slide publishes 1 review while the JSON-LD declares
+ *   all of them — and text extractors drop `hidden`/`display:none` slides.
+ * - With no JS at all the track still swipes/scrolls natively.
+ * JS only adds: arrows, dots, keyboard, and auto-advance (paused on hover/focus,
+ * off-screen, and for prefers-reduced-motion).
  */
 export default function TestimonialsSlider() {
   const [active, setActive] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const touchStartX = useRef<number | null>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  // Slide an arrow/dot/auto-advance is currently scrolling to. While it is set,
+  // intermediate scroll positions must not overwrite `active` — otherwise the
+  // counter flickers back and a quick second click computes from a stale index.
+  const pendingTarget = useRef<number | null>(null);
+  const total = TESTIMONIALS.length;
 
-  // ─── Visibility Observer — stops CPU work when off-screen ───
+  // ─── Visibility Observer — stops auto-advance when off-screen ───
   useEffect(() => {
     const node = containerRef.current;
     if (!node) return;
@@ -31,40 +40,80 @@ export default function TestimonialsSlider() {
     return () => observer.disconnect();
   }, []);
 
+  // ─── Keep the dots/counter in sync with native scrolling (swipe, trackpad) ───
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    let frame = 0;
+    function onScroll() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!track || !track.clientWidth) return;
+        // RTL scrollLeft runs 0 → negative, so compare magnitudes.
+        const index = Math.max(
+          0,
+          Math.min(total - 1, Math.round(Math.abs(track.scrollLeft) / track.clientWidth))
+        );
+        if (pendingTarget.current !== null) {
+          if (index !== pendingTarget.current) return; // still travelling
+          pendingTarget.current = null;
+        }
+        setActive(index);
+      });
+    }
+    // A swipe / wheel / drag is the user taking over: native scrolling wins again.
+    const release = () => {
+      pendingTarget.current = null;
+    };
+    track.addEventListener("scroll", onScroll, { passive: true });
+    track.addEventListener("scrollend", release);
+    track.addEventListener("touchstart", release, { passive: true });
+    track.addEventListener("wheel", release, { passive: true });
+    track.addEventListener("pointerdown", release);
+    return () => {
+      track.removeEventListener("scroll", onScroll);
+      track.removeEventListener("scrollend", release);
+      track.removeEventListener("touchstart", release);
+      track.removeEventListener("wheel", release);
+      track.removeEventListener("pointerdown", release);
+      cancelAnimationFrame(frame);
+    };
+  }, [total]);
+
+  // Scrolls the track itself (never the page) so auto-advance can't move the viewport.
+  function goTo(index: number) {
+    const track = trackRef.current;
+    if (!track) return;
+    const target = ((index % total) + total) % total;
+    const rtl = getComputedStyle(track).direction === "rtl";
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Wrapping last → first would rewind through every slide; jump instead.
+    const adjacent = Math.abs(target - active) === 1;
+    pendingTarget.current = target;
+    track.scrollTo({
+      left: (rtl ? -1 : 1) * target * track.clientWidth,
+      behavior: adjacent && !reduced ? "smooth" : "auto",
+    });
+    setActive(target);
+  }
+
   useEffect(() => {
     if (isPaused || !isVisible) return;
-    const interval = setInterval(() => {
-      setActive((prev) => (prev + 1) % TESTIMONIALS.length);
-    }, 6000);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const interval = setInterval(() => goTo(active + 1), 6000);
     return () => clearInterval(interval);
-  }, [isPaused, isVisible]);
-
-  function next() {
-    setActive((prev) => (prev + 1) % TESTIMONIALS.length);
-  }
-
-  function prev() {
-    setActive((prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length);
-  }
+    // goTo reads refs + `active`; re-arming on `active` keeps a full 6s per slide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPaused, isVisible, active]);
 
   function handleKey(e: React.KeyboardEvent) {
-    if (e.key === "ArrowLeft") next();
-    else if (e.key === "ArrowRight") prev();
-  }
-
-  function handleTouchStart(e: React.TouchEvent) {
-    touchStartX.current = e.touches[0].clientX;
-  }
-
-  function handleTouchEnd(e: React.TouchEvent) {
-    if (touchStartX.current === null) return;
-    const delta = e.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(delta) > 50) {
-      // In RTL: swipe right = previous, swipe left = next
-      if (delta > 0) prev();
-      else next();
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      goTo(active + 1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      goTo(active - 1);
     }
-    touchStartX.current = null;
   }
 
   return (
@@ -73,22 +122,34 @@ export default function TestimonialsSlider() {
       className="relative"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={() => setIsPaused(false)}
+      onTouchStart={() => setIsPaused(true)}
       onKeyDown={handleKey}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
       role="region"
       aria-roledescription="carousel"
       aria-label="آراء عملائنا"
-      tabIndex={0}
     >
-      {/* Active testimonial */}
-      <TestimonialCard testimonial={TESTIMONIALS[active]} />
+      {/* All reviews — real, visible content; one per snap page */}
+      <div ref={trackRef} className="testimonials-track" tabIndex={0}>
+        {TESTIMONIALS.map((t, i) => (
+          <div
+            key={t.id}
+            className="testimonials-slide"
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${i + 1} من ${total}`}
+          >
+            <TestimonialCard testimonial={t} />
+          </div>
+        ))}
+      </div>
 
       {/* Controls */}
       <div className="flex items-center justify-center gap-4 mt-8">
         <button
           type="button"
-          onClick={prev}
+          onClick={() => goTo(active - 1)}
           aria-label="التقييم السابق"
           className="w-11 h-11 rounded-full flex items-center justify-center transition-all hover:-translate-y-0.5"
           style={{
@@ -101,12 +162,12 @@ export default function TestimonialsSlider() {
         </button>
 
         {/* Dots */}
-        <div className="flex items-center gap-2" role="tablist">
+        <div className="flex items-center gap-2">
           {TESTIMONIALS.map((_, i) => (
             <button
               key={i}
               type="button"
-              onClick={() => setActive(i)}
+              onClick={() => goTo(i)}
               aria-label={`الانتقال للتقييم ${i + 1}`}
               aria-current={active === i}
               // padded transparent hit-area (~28px) around the 8px visual pill
@@ -128,7 +189,7 @@ export default function TestimonialsSlider() {
 
         <button
           type="button"
-          onClick={next}
+          onClick={() => goTo(active + 1)}
           aria-label="التقييم التالي"
           className="w-11 h-11 rounded-full flex items-center justify-center transition-all hover:-translate-y-0.5"
           style={{
@@ -144,9 +205,10 @@ export default function TestimonialsSlider() {
       {/* Counter */}
       <p
         className="text-center text-xs mt-4"
-        style={{ color: "rgba(10,25,47,0.4)" }}
+        style={{ color: "rgba(10,25,47,0.62)" }}
+        aria-live="polite"
       >
-        {active + 1} من {TESTIMONIALS.length}
+        {active + 1} من {total}
       </p>
     </div>
   );
@@ -155,7 +217,7 @@ export default function TestimonialsSlider() {
 function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
   return (
     <article
-      className="glass-card p-8 md:p-10"
+      className="glass-card p-8 md:p-10 h-full"
       style={{ minHeight: "320px" }}
     >
       {/* Quote icon */}
@@ -180,12 +242,13 @@ function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
             }}
           />
         ))}
-        <span
+        <time
+          dateTime={testimonial.date}
           className="text-xs ms-2"
           style={{ color: "rgba(10,25,47,0.62)" }}
         >
           {testimonial.date}
-        </span>
+        </time>
       </div>
 
       {/* Text */}
