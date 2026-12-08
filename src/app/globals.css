@@ -305,28 +305,59 @@ img, picture, video, canvas, svg {
   color: var(--color-gold);
 }
 
-/* ─── WhatsApp Floating Button — left side (RTL friendly) ─── */
-.whatsapp-float {
+/* ─── Floating Contact Dock — left side (RTL friendly) ───
+   Call (gold, brand) stacked above WhatsApp (green, primary).
+   Pure CSS, zero JS. Labels slide out on hover / keyboard focus. */
+.contact-float {
   position: fixed;
-  bottom: 1.5rem;
-  left: 1.5rem;
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  left: max(1.5rem, env(safe-area-inset-left));
   z-index: var(--z-whatsapp);
-  width: 56px;
-  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.whatsapp-float,
+.call-float {
+  position: relative;
   border-radius: 50%;
-  background: var(--color-whatsapp);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 20px rgba(37, 211, 102, 0.3);
-  transition: transform 0.3s var(--ease-spring), box-shadow 0.3s;
-  animation: whatsapp-entrance 0.6s var(--ease-spring) 2s both;
   text-decoration: none;
+  transition: transform 0.3s var(--ease-spring), box-shadow 0.3s;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.whatsapp-float:hover {
+.whatsapp-float {
+  width: 56px;
+  height: 56px;
+  background: var(--color-whatsapp);
+  box-shadow: 0 4px 20px rgba(37, 211, 102, 0.3);
+  animation: float-entrance 0.6s var(--ease-spring) 2s both;
+}
+
+.call-float {
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(145deg, var(--color-gold-light), var(--color-gold-dark));
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 18px rgba(10, 25, 47, 0.25);
+  animation: float-entrance 0.6s var(--ease-spring) 2.25s both;
+}
+
+.whatsapp-float:hover,
+.whatsapp-float:focus-visible {
   transform: scale(1.1);
   box-shadow: 0 6px 28px rgba(37, 211, 102, 0.45);
+}
+
+.call-float:hover,
+.call-float:focus-visible {
+  transform: scale(1.1);
+  box-shadow: 0 6px 26px rgba(212, 175, 55, 0.45);
 }
 
 .whatsapp-float svg {
@@ -335,7 +366,13 @@ img, picture, video, canvas, svg {
   fill: white;
 }
 
-@keyframes whatsapp-entrance {
+.call-float svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--color-navy);
+}
+
+@keyframes float-entrance {
   from { opacity: 0; transform: scale(0.4) translateY(20px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
@@ -353,6 +390,47 @@ img, picture, video, canvas, svg {
   border-radius: 50%;
   animation: pulse-ring 2.5s ease-out 3 3s;
   pointer-events: none;
+}
+
+/* Hover/focus label — opens to the right of the dock (into the page) */
+.contact-float-label {
+  position: absolute;
+  left: calc(100% + 0.75rem);
+  top: 50%;
+  transform: translate(-6px, -50%);
+  white-space: nowrap;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-navy);
+  color: var(--color-pearl);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: var(--shadow-levitate);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease-smooth), transform 0.2s var(--ease-smooth);
+}
+
+.whatsapp-float:hover .contact-float-label,
+.whatsapp-float:focus-visible .contact-float-label,
+.call-float:hover .contact-float-label,
+.call-float:focus-visible .contact-float-label {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+/* Touch devices: no hover → keep labels hidden, slightly tighter dock */
+@media (hover: none) {
+  .contact-float-label { display: none; }
+}
+
+@media (max-width: 768px) {
+  .contact-float {
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    left: max(1rem, env(safe-area-inset-left));
+    gap: 0.625rem;
+  }
 }
 
 /* ─── Section Spacing ─── */
